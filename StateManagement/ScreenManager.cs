@@ -61,6 +61,8 @@ namespace Runner_Game.StateManagement
             Sfx.Load(_content);
             Banner.Load(_content);
             Hud.Load(_content);
+            Rarity.Load(_content);
+            SkinFx.Load(_content);
             MenuFont = _content.Load<SpriteFont>("Fonts/BodyFont");
             TitleFont = _content.Load<SpriteFont>("Fonts/TitleFont");
             BigFont = _content.Load<SpriteFont>("Fonts/BigFont");

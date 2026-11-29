@@ -48,6 +48,9 @@ namespace Runner_Game.StateManagement
             };
         }
 
+        // Just the keyboard, no controller stand in (pause is Start on the pad, not B)
+        public bool IsNewKeyOnly(Keys key) => CurrentKeyboardState.IsKeyDown(key) && LastKeyboardState.IsKeyUp(key);
+
         // The stick only counts as one direction at a time (whichever way it's pushed most) and has to be pushed past halfway
         // so going down the menu doesnt also bump a setting left or right
         private static Keys StickDirection(GamePadState pad)

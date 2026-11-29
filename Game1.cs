@@ -35,6 +35,10 @@ public class Game1 : Game
         _graphics.PreferredBackBufferHeight = 1080;
         _graphics.HardwareModeSwitch = false;
         _graphics.IsFullScreen = true;
+        // One update per screen refresh (vsync) instead of a fixed 60, a fixed step judders on 75/120/144hz screens
+        IsFixedTimeStep = false;
+        _graphics.SynchronizeWithVerticalRetrace = true;
+        InactiveSleepTime = System.TimeSpan.FromSeconds(1 / 60.0);  // tabbed out: about 60fps (no vsync cap when hidden, it'd hog the GPU), the run is frozen anyway
         Window.AllowUserResizing = true;
         Window.ClientSizeChanged += (s, e) =>
         {
@@ -75,6 +79,8 @@ public class Game1 : Game
         }
         _lastKeyboard = keyboard;
 
+        // A long hiccup (dragging the window, alt tab) counts as 1/20s so nothing teleports through a spike
+        if (gameTime.ElapsedGameTime.TotalSeconds > 0.05) gameTime.ElapsedGameTime = System.TimeSpan.FromSeconds(0.05);
         base.Update(gameTime);
     }
 
