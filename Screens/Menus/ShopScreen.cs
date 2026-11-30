@@ -43,14 +43,17 @@ namespace Runner_Game.Screens
         private float _blinkTimer = 3f;
 
         // Tabs for each gear slot across the top, items in a 4 wide grid under them, then Gear and Back at the bottom
-        private static readonly string[] TabNames = { "Weapons", "Abilities", "Armor", "Skins" };
+        private static readonly string[] TabNames = { "Weapons", "Abilities", "Augments", "Skins", "Pets" };
+        private static readonly Slot[] TabSlots = { Slot.Weapon, Slot.Ability, Slot.Armor, Slot.Skin, Slot.Pet };
         private const int GridX = 330;
         private const int GridY = 108;
         private const int Columns = 4;
         private const int PanelWidth = 118;
         private const int PanelHeight = 126;
         private static readonly Rectangle BackButton = new Rectangle(684, 420, 150, 44);
-        private static Rectangle TabRectangle(int t) => new Rectangle(GridX + t * 126, 60, 120, 38);  // 4 tabs fit across the grid
+        private static readonly Rectangle HealthButton = new Rectangle(GridX, 422, 340, 40);  // max health upgrade, left of Back on the bottom row
+        private static Item Health => Shop.Get(ItemId.HealthUp);
+        private static Rectangle TabRectangle(int t) => new Rectangle(GridX + t * 101, 60, 96, 38);  // 5 tabs fit across the grid
         private Rectangle PanelRectangle(int i) => new Rectangle(GridX + i % Columns * (PanelWidth + 8), GridY + (i / Columns - _scroll) * (PanelHeight + 6), PanelWidth, PanelHeight);
         private bool Showing(int i) => i / Columns >= _scroll && i / Columns < _scroll + VisibleRows;
         private const int VisibleRows = 2;   // rows of cards on screen, the rest scroll
@@ -75,7 +78,7 @@ namespace Runner_Game.Screens
         }
 
         // Items on the current tab (only the ones in the shop right now, maxed out ones are gone)
-        private Item[] TabItems => Shop.Items.Where(i => i.Slot == (Slot)_tab && i.InShop && !Shop.IsMaxed(i.Id)).OrderBy(i => Rarity.Tier(i.Id)).ThenBy(i => i.Price).ThenBy(i => i.BaseSkin ?? i.Id).ToArray();  // lowest rarity first  // recolored skins right after the one they came from
+        private Item[] TabItems => Shop.Items.Where(i => i.Slot == TabSlots[_tab] && i.InShop && !Shop.IsMaxed(i.Id)).OrderBy(i => Rarity.Tier(i.Id)).ThenBy(i => i.Price).ThenBy(i => i.BaseSkin ?? i.Id).ToArray();  // lowest rarity first  // recolored skins right after the one they came from
         private int ItemRows => (TabItems.Length + Columns - 1) / Columns;
         private int SelectedIndex => _row >= 0 && _row < ItemRows ? _row * Columns + _col : -1;
 
@@ -115,7 +118,7 @@ namespace Runner_Game.Screens
             _messageTime -= dt;
 
             // When leaving the shop music fades with the screen, otherwise fade the old song out and ours in
-            if (!IsExiting) Music.Play(_shopMusic, 3.5f, resume: true);  // the groove eases in slow
+            if (!IsExiting) Music.Play(_shopMusic, 3.5f);  // the groove eases in slow
             _time += dt;
 
             // Blink every 2-5 seconds (the eyes go dark while it's below zero)
@@ -136,7 +139,7 @@ namespace Runner_Game.Screens
         }
 
         // Keeps the column inside the row so you never land on an empty spot
-        private int RowLength(int row) => row == ButtonRow ? 1 : row < 0 ? TabNames.Length : Math.Min(Columns, TabItems.Length - row * Columns);
+        private int RowLength(int row) => row == ButtonRow ? 2 : row < 0 ? TabNames.Length : Math.Min(Columns, TabItems.Length - row * Columns);
 
         public override void HandleInput(GameTime gameTime, InputState input)
         {
@@ -203,7 +206,8 @@ namespace Runner_Game.Screens
             for (int t = 0; t < TabNames.Length; t++)
                 if (TabRectangle(t).Contains(mouse.Position) && click) { SwitchTab(t); _row = -1; _col = t; }
             for (int i = 0; i < TabItems.Length; i++) if (Showing(i)) Hover(PanelRectangle(i), i / Columns, i % Columns);
-            Hover(BackButton, ButtonRow, 0);
+            Hover(HealthButton, ButtonRow, 0);
+            Hover(BackButton, ButtonRow, 1);
 
             // Esc always leaves
             if (input.IsNewKeyPress(Keys.Escape) || input.IsNewButtonPress(Buttons.Back))
@@ -215,6 +219,7 @@ namespace Runner_Game.Screens
             if (!choose) return;
 
             if (_row < 0) { _row = 0; _col = 0; }
+            else if (_row == ButtonRow && _col == 0) TryBuy(Health);
             else if (_row == ButtonRow) { Sfx.UiBack(); ExitScreen(); }
             else if (SelectedIndex >= 0 && SelectedIndex < TabItems.Length) TryBuy(TabItems[SelectedIndex]);
         }
@@ -233,7 +238,7 @@ namespace Runner_Game.Screens
             else if (Shop.Buy(item.Id))
             {
                 _message = owned ? $"{item.Name} is now level {Shop.Level(item.Id)}!" : $"Got the {item.Name}!";
-                if (!owned && !Shop.IsEquipped(item.Id) && Settings.EquipPrompt)
+                if (!owned && !Shop.IsEquipped(item.Id) && Settings.EquipPrompt && item.Slot != Slot.Health)
                     ScreenManager.AddScreen(new PromptScreen($"Got the {item.Name}!", "Equip it now?", "Equip", "Not now", () => Shop.Equip(item.Id), () => { },
                         thirdLabel: "Don't show again", third: () => { Settings.EquipPrompt = false; SaveSystem.Save(); }));
                 _buySound.PlaySfx(0.8f, 0f, 0f);  // cha ching
@@ -389,7 +394,7 @@ namespace Runner_Game.Screens
             string info = _messageTime > 0 ? _message
                 : SelectedIndex >= 0 && SelectedIndex < items.Length ? ItemInfo(items[SelectedIndex])
                 : items.Length == 0 ? "You've maxed out everything here!"
-                : _row == ButtonRow ? "Back"
+                : _row == ButtonRow ? (_col == 0 ? ItemInfo(Health) : "Back")
                 : Controls.UsingPad ? $"{Hud.PadLabel("LB")} / {Hud.PadLabel("RB")} to switch tabs" : "A / D to switch tabs";
             Hud.ScrollBar(spriteBatch, new Rectangle(GridX + Columns * (PanelWidth + 8) - 2, GridY + 4, 6, VisibleRows * (PanelHeight + 6) - 14), _scroll, VisibleRows, ItemRows, Color.Lerp(Color.Cyan, Color.White, 0.4f), TransitionAlpha);  // only shows when there's more
             int infoY = GridY + Math.Max(1, Math.Min(ItemRows, VisibleRows)) * (PanelHeight + 6) + 2;
@@ -397,7 +402,28 @@ namespace Runner_Game.Screens
             spriteBatch.Draw(_pixel, new Rectangle(GridX, infoY, 500, 44), Color.Black * 0.7f * TransitionAlpha);
             DrawText(info, new Vector2(GridX + 10, infoY + 3), Color.White, infoScale);
 
-            DrawButton(BackButton, "Back", _row == ButtonRow, rock: true);
+            DrawButton(BackButton, "Back", _row == ButtonRow && _col == 1, rock: true);
+
+            // Max health card, three lanes so nothing overlaps: heart on the left, price or Maxed on the right,
+            // the label shrinks to fit the space between. Everything squashes with the card
+            bool healthPick = _row == ButtonRow && _col == 0, healthMaxed = Shop.IsMaxed(ItemId.HealthUp);
+            var hb = HealthButton;
+            MenuButton.Draw(spriteBatch, _card, hb, MenuButton.Tint(healthPick) * TransitionAlpha);
+            spriteBatch.Draw(_icons[(int)ItemId.HealthUp], MenuButton.Inside(new Rectangle(hb.X + 18, hb.Center.Y - 12, 24, 24)), Color.White * TransitionAlpha);
+            string right = healthMaxed ? "Maxed" : Shop.Price(ItemId.HealthUp).ToString();
+            const float RightScale = 0.4f;
+            var rightSize = font.MeasureString(right) * RightScale;
+            float rightX = hb.Right - 22 - rightSize.X;
+            if (healthMaxed) DrawText(right, new Vector2(rightX, hb.Center.Y - rightSize.Y / 2), Color.Gold, RightScale);
+            else
+            {
+                priceGems.Add(MenuButton.TextPos(new Vector2(rightX - 13, hb.Center.Y)));
+                DrawOutlined(right, new Vector2(rightX, hb.Center.Y - rightSize.Y / 2), Shop.Gems >= Shop.Price(ItemId.HealthUp) ? Color.Lerp(Color.Cyan, Color.White, 0.25f) : Color.IndianRed, RightScale);
+            }
+            string label = $"Max Health  {Shop.MaxHealth * 100:0} HP";
+            float laneLeft = hb.X + 50, laneRight = rightX - (healthMaxed ? 10 : 28);
+            float labelScale = MathF.Min(0.38f, (laneRight - laneLeft) / font.MeasureString(label).X);
+            DrawText(label, new Vector2(laneLeft, hb.Center.Y - font.MeasureString(label).Y * labelScale / 2), healthPick ? Color.Yellow : Color.White, labelScale);
             if (Controls.UsingPad) Hud.Key(spriteBatch, font, "B", new Vector2(BackButton.X - 14, BackButton.Center.Y), TransitionAlpha, 20);  // B backs out
 
             // Spinning 3D gems by the prices (3D has to go between sprite batches), then the popup over everything
@@ -417,6 +443,7 @@ namespace Runner_Game.Screens
             if (padPick && GamePad.GetState(PlayerIndex.One).Triggers.Right > 0.5f) { shown = SelectedIndex; mouse = PanelRectangle(shown).Center; }
             if (shown < 0 && compare && _row >= 0 && _row < ItemRows && SelectedIndex >= 0 && SelectedIndex < items.Length) { shown = SelectedIndex; mouse = PanelRectangle(shown).Center; }
             if (shown >= 0) DrawUpgradePath(items[shown], mouse, compare);
+            else if (HealthButton.Contains(mouse) || compare && _row == ButtonRow && _col == 0) DrawUpgradePath(Health, new Point(HealthButton.Contains(mouse) ? mouse.X : HealthButton.Center.X, HealthButton.Top), compare);  // from the card's top edge so it pops up above it
 
             spriteBatch.End();
         }
@@ -456,12 +483,12 @@ namespace Runner_Game.Screens
             else if (item.MaxLevel > 1 || Shop.Equipped(item.Slot) is ItemId) lines.Add(("Hold Tab / LT for more", Color.Gray));
 
             // Size it to the longest line
-            float width = font.MeasureString(item.Name).X * 0.4f + 40;
+            float width = font.MeasureString(item.Name).X * 0.4f + 40 + (item.MaxLevel > 1 ? font.MeasureString($"Level {level}").X * Scale + 12 : 0);  // header: icon, name, then the level count
             foreach (var (text, _) in lines) width = MathF.Max(width, font.MeasureString(text).X * Scale);
             float fit = MathF.Min(1, (Game1.VirtualWidth - 12 - Pad * 2) / width);  // too wide for the screen, shrink the lines to fit
             width *= fit;
             int w = Math.Max(220, (int)width + Pad * 2), h = PadY * 2 + 30 + (item.MaxLevel > 1 ? TrackH : 0) + lines.Count * LineH;
-            var box = new Rectangle(Math.Min(mouse.X + 16, Game1.VirtualWidth - w - 6), Math.Min(mouse.Y + 16, Game1.VirtualHeight - h - 6), w, h);
+            var box = new Rectangle(Math.Min(mouse.X + 16, Game1.VirtualWidth - w - 6), mouse.Y + 16 + h <= Game1.VirtualHeight - 6 ? mouse.Y + 16 : Math.Max(6, mouse.Y - h - 16), w, h);  // no room below, flip above instead of covering what you're pointing at
             Hud.Frame(sb, box, 18, Color.White * 0.97f * TransitionAlpha);
 
             // Header: icon, name in its rarity color, level count on the right
@@ -504,8 +531,9 @@ namespace Runner_Game.Screens
         {
             var font = rock ? _backFont : ScreenManager.MenuFont;
             MenuButton.Draw(ScreenManager.SpriteBatch, rock ? _rockButton : _button, rect, MenuButton.Tint(selected) * TransitionAlpha);
-            var size = font.MeasureString(label) * 0.5f;
-            DrawText(label, new Vector2(rect.Center.X - size.X / 2, rect.Center.Y - size.Y / 2), textColor ?? (selected ? Color.Yellow : Color.White), 0.5f, font);
+            float scale = MathF.Min(0.5f, (rect.Width - 14) / font.MeasureString(label).X);  // long names shrink to fit
+            var size = font.MeasureString(label) * scale;
+            DrawText(label, new Vector2(rect.Center.X - size.X / 2, rect.Center.Y - size.Y / 2), textColor ?? (selected ? Color.Yellow : Color.White), scale, font);
         }
 
         // Where an eye ends up on screen after the breathing stretch

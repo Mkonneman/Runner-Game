@@ -124,8 +124,8 @@ namespace Runner_Game.Screens
             for (int i = 0; i < Combos.Length; i++)
             {
                 var c = Combos[i];
-                if (i == _lastCombo || c.From > Difficulty || (c.Cave >= 0 && c.Cave != cave)) continue;
-                if (cave != 1 && _armor != ItemId.MirrorHelm && Array.Exists(c.Steps, s => s.What == Ob.Laser)) continue;  // lasers are ember cave only
+                if (i == _lastCombo || c.From > Difficulty || (c.Cave >= 0 && c.Cave != cave && cave != 3)) continue;  // the void gets every cave's combos
+                if (cave is not (1 or 3) && !Shop.IsEquipped(ItemId.MirrorHelm) && Array.Exists(c.Steps, s => s.What == Ob.Laser)) continue;  // lasers are ember cave only
                 options.Add(i);
                 if (c.Cave >= 0) options.Add(i);  // the cave's own combos come up more
             }

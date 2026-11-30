@@ -18,6 +18,7 @@ namespace Runner_Game.Screens
     public class ArenaScreen : GameScreen
     {
         private ContentManager _content;
+        private Texture2D _backdrop;  // each cave boss's own arena art (the golem keeps the grey hallway)
         private Texture2D _wall, _pillars, _arena, _rock, _boulder, _skull, _pixel, _golemArt, _golemRageArt;
 
         // His weapon from the run, tap the smash button to swing (holding it crouches, hallway only)
@@ -32,8 +33,19 @@ namespace Runner_Game.Screens
         private Texture2D _disc;  // soft filled circle for the bubble, same one the caves use
         private SkinFx _skinFx;
 
-        // The boss waiting in the arena
+        // The boss waiting in the arena: the golem past the hallway (the void), or a cave boss in a flat arena
         private readonly Golem _golem = new();
+        private IBoss _boss;
+        private readonly int _cave;      // which cave's boss (3 = the void, hallway then the golem)
+        private float _sweep;            // the cave's wall still leaving the screen (came straight from the cave), NaN once it's gone
+        private bool Sweeping => !float.IsNaN(_sweep);
+        private readonly bool _swept;    // came straight from the cave (shows the checkpoint)
+        private readonly bool _atBoss;   // golem: start at the checkpoint just before the arena
+        private bool Flat => _cave < CaveZones.VoidCave;
+        private const float BossStop = HallLength - 900;  // golem checkpoint, the open stretch right before the arena pulls you in
+        private bool _stopReached;
+        private bool _pickHint;  // told him the plant needs the pick
+        private Color BossColor => _boss is ShapeBoss shape ? shape.Color : Golem.Vein;
         private SoundEffect _laserSound, _thudSound;
         private bool _gotHit;               // for the flawless golem achievement
         private bool _arrived;                // done auto running in, now it's his fight
@@ -64,6 +76,18 @@ namespace Runner_Game.Screens
         private readonly List<Color> _boulderTints = new();  // same rock colors as the caves
         private static readonly (float Height, float Radius, float Speed)[] Lanes = { (30, 30, 380), (100, 34, 330), (205, 34, 300) };
         private float _spawnTimer = 2f, _time, _clearTimer;
+        private float _lastCover;  // world x where the last dip (cover) ends
+        // Boss bar damage ghost, same as your health: drops right away, a pale bar of the old health drains down to it
+        private const float GhostTime = 0.5f;
+        private float _ghostFrom, _ghostLeft;
+        private float _ghostFill = 1;
+        private float BossGhost() { float t = 1 - _ghostLeft / GhostTime; return MathHelper.Lerp(_ghostFrom, _golem.BarFill, 1 - (1 - t) * (1 - t)); }
+        private void UpdateBossGhost(float dt)
+        {
+            if (_golem.BarFill < _ghostFill) { _ghostFrom = _ghostLeft > 0 ? BossGhost() : _ghostFill; _ghostLeft = GhostTime; }
+            _ghostFill = _golem.BarFill;
+            _ghostLeft = MathF.Max(0, _ghostLeft - dt);
+        }
         private float Progress => _scroll / HallLength;  // 0 at the door, 1 at the arena
 
         private float _health = 1f, _hurtTime, _shakeTime;
@@ -76,7 +100,6 @@ namespace Runner_Game.Screens
         private readonly MiniGolem _pet = new();          // Golemite Charm buddy
         private readonly List<(Vector2 Pos, float Angle)> _rockets = new();
         private readonly List<(float X, int Dir)> _quakes = new();  // Quake Hammer shockwaves along the arena floor
-        private ItemId? _armor;
         private float _maxHealth = 1f;
         private bool _revived;
         private float _ringAlpha;
@@ -89,9 +112,11 @@ namespace Runner_Game.Screens
         private float _winT, _winSpark;  // golem's crumbling, sparks fly off him
         private bool _leaving;           // walking off after the win
 
-        public ArenaScreen(int score)
+        public ArenaScreen(int score, int cave = CaveZones.VoidCave, bool atBoss = false, bool swept = false)
         {
             _score = score;
+            _cave = cave; _atBoss = atBoss;
+            _swept = swept; _sweep = swept ? 0f : float.NaN;
             TransitionOnTime = TimeSpan.FromSeconds(0.6);
             TransitionOffTime = TimeSpan.FromSeconds(0.4);
         }
@@ -149,18 +174,29 @@ namespace Runner_Game.Screens
             _golem.WallTexture = _content.Load<Texture2D>("Images/Gameplay/wall_stone");
             _golem.Landed = () => { _shakeTime = 0.35f; _thudSound.PlaySfx(0.9f, -0.4f, 0f); for (int k = 0; k < 8; k++) _dust.PlaceDust(_golem.Feet + new Vector2(RandomHelper.NextFloat(-120, 120), -4), new Color(150, 140, 130)); };
             _ability = Shop.Equipped(Slot.Ability);
-            _armor = Shop.Equipped(Slot.Armor);
-            _maxHealth = _health = Shop.MaxHealth(_armor);  // same armor perks as the caves
-            _golem.Mirror = _armor == ItemId.MirrorHelm;
+            _maxHealth = _health = Shop.MaxHealth;
+            _golem.Mirror = Shop.IsEquipped(ItemId.MirrorHelm);
             RunStats.MaxMultiplier = _weapon == ItemId.Hammer && Shop.Trait(ItemId.Hammer) ? 4f : 3f;
             RunStats.Broke = _ability == ItemId.PatchUp && Shop.Trait(ItemId.PatchUp) ? () => { if (!_done) _health = MathF.Min(_maxHealth, _health + Shop.LifeSteal); } : null;  // life steal
-            _golem.FistsReturn = _armor == ItemId.GolemiteCharm && Shop.Trait(ItemId.GolemiteCharm);
+            _golem.FistsReturn = Shop.IsEquipped(ItemId.GolemiteCharm) && Shop.Trait(ItemId.GolemiteCharm);
             _golem.Reflected = () => { _fx.Play(SpriteFx.Kind.SparkMedium, _golem.Body.Center, 2f, Golem.VeinLight); _score += 25; _mirrorFlash = 0.35f; };
             _golem.Popped = where => { _fx.Play(SpriteFx.Kind.SparkMedium, where, 2f); _thudSound.PlaySfx(0.4f, 0.5f, 0f); _score += RunStats.Points(50); };
             _golem.FloorAt = sx => Ground + Stepped(_scroll + sx);  // follows the hills
             _golem.Knock = dir => _runner.Knock(dir * 650);
             _golem.Blown = () => { _fx.Play(SpriteFx.Kind.SparkSmall, new Vector2(_runner.Position.X, _runner.Bounds.Y + _runner.Bounds.Height / 2), 2f); Rumble.Play("flail"); };  // whoosh, no damage
             _golem.Glow = _content.Load<Texture2D>("Images/Particles/particle");
+            _boss = _cave switch { 0 => new Bat(), 1 => new Dragon(), 2 => new Plant(), _ => _golem };
+            if (_boss is ShapeBoss shape)
+            {
+                shape.Pixel = _pixel; shape.Font = ScreenManager.BigFont; shape.Fx = _fx;
+                shape.Landed = () => { _shakeTime = 0.35f; _thudSound.PlaySfx(0.9f, -0.4f, 0f); };
+                // Fights in its own cave's colors: the same recolored wall, pillars and floor the cave just used
+                var shared = ScreenManager.Game.Content;  // the caves' copies, already recolored and cached
+                _wall = CaveZones.Recolor(shared.Load<Texture2D>("Images/Cave/cave_wall"))[_cave];
+                _pillars = CaveZones.Recolor(shared.Load<Texture2D>("Images/Cave/cave_pillars"))[_cave];
+                _floor.Tileset = CaveZones.Recolor(shared.Load<Texture2D>("Images/Cave/floor_tiles"))[_cave];
+                _backdrop = _content.Load<Texture2D>("Images/Arena/" + new[] { "bat", "dragon", "plant" }[_cave] + "_arena");  // all 3 have their floor edge at y 385
+            }
             _abilityCooldown = _ability switch { ItemId.PatchUp => 25f, ItemId.BubbleShield => Shop.BubbleCooldown, ItemId.TimeSlow => 20f, ItemId.RocketLauncher => MathF.Abs(Shop.Value(ItemId.RocketLauncher)), _ => 1f };
             _abilityStored = _abilityMax = Shop.AbilityCharges(_ability);
             _abilityIcon = _ability == null ? null : _ability == ItemId.Dash ? _content.Load<Texture2D>("Images/HUD/CooldownShiftButton") : _content.Load<Texture2D>("Images/HUD/ability_" + System.IO.Path.GetFileName(Shop.Get(_ability.Value).Icon));
@@ -172,21 +208,24 @@ namespace Runner_Game.Screens
             _runner.GroundY = Ground;
             _runner.IdleWhenStill = true;
             _runner.Position = new Vector2(120, Ground);
-            if (Settings.TestStart == 5) { _scroll = HallLength; _runner.Position = new Vector2(300, Ground + ArenaDrop); _runner.Scale = 3f; _arrived = true; _golem.Wake(); }  // testing: straight to the boss
             _runner.CanDash = Shop.Equipped(Slot.Ability) == ItemId.Dash;
             _runner.DashCooldown = MathF.Abs(Shop.Value(ItemId.Dash));
-            if (Shop.Equipped(Slot.Armor) == ItemId.SpringBoots) _runner.JumpBoost = Shop.Value(ItemId.SpringBoots);
+            if (Shop.IsEquipped(ItemId.SpringBoots)) _runner.JumpBoost = Shop.Value(ItemId.SpringBoots);
             Shop.ApplyBoots(_runner);
 
             // Arena hills, a little different every run
-            _hillHeight = RandomHelper.NextFloat(40, 64);
+            _hillHeight = Flat ? 0 : RandomHelper.NextFloat(40, 64);  // cave bosses fight on flat ground
+            if (Flat) { _scroll = HallLength; _runner.Position = new Vector2(60, Ground + ArenaDrop); _runner.Scale = 3f; }  // no hallway, walks straight in
+            else if (_atBoss) _scroll = BossStop;
             _hillLength = RandomHelper.NextFloat(300, 400);
 
             // Dips and humps along the hallway, a little random so every run is different (mostly dips since those are the cover)
             for (float x = 700; x < HallLength - 1000; x += RandomHelper.NextFloat(420, 760))
             {
                 float width = RandomHelper.NextFloat(130, 220);
-                _bumps.Add((x, width, RandomHelper.Next(0, 3) == 0 ? -Half * 0.7f : Half));
+                bool dip = RandomHelper.Next(0, 3) != 0;
+                _bumps.Add((x, width, dip ? Half : -Half * 0.7f));
+                if (dip) _lastCover = x + width;
                 x += width;
             }
         }
@@ -270,7 +309,8 @@ namespace Runner_Game.Screens
             // Frozen while the circle opens, during the 3 2 1, or for a hit stop
             Iris.Center = new Vector2(_runner.Bounds.X + _runner.Bounds.Width / 2, _runner.Bounds.Y + _runner.Bounds.Height / 2);
             Banner.Update(dt);
-            if (Iris.Active || RunStats.CountingDown(dt) || HitStop.Frozen(dt)) return;
+            if (Sweeping && (_sweep -= dt * GameplayScreen.SweepSpeed) < -(Game1.VirtualWidth / 2f + GameplayScreen.SweepWidth / 2f + 80)) _sweep = float.NaN;
+            if (Iris.Active || Sweeping || RunStats.CountingDown(dt) || HitStop.Frozen(dt)) return;
             RunStats.Update(dt, _score);
             if (!_bannerShown) { _bannerShown = true; ShowAreaName(); }
 
@@ -285,10 +325,12 @@ namespace Runner_Game.Screens
             _runner.CanDash = _ability == ItemId.Dash;
             if (!_arrived && Opening(_runner.Position.X + _scroll) > 0.3f)  // committed, he runs himself into the arena
             {
-                _runner.AutoWalkTo = 520; _runner.Crouching = false;
-                if (InArena && MathF.Abs(_runner.Position.X - 520) < 4) { _arrived = true; _runner.AutoWalkTo = null; _golem.Wake(); }  // then it's go time
+                float spot = Flat ? 180 : 520;
+                _runner.AutoWalkTo = spot; _runner.Crouching = false;
+                if (InArena && MathF.Abs(_runner.Position.X - spot) < 4) { _arrived = true; _runner.AutoWalkTo = null; _boss.Wake(); }  // then it's go time
             }
-            _golem.Feet = new Vector2(HallLength - _scroll + _golem.X, Ground + Stepped(_scroll + _golem.X));  // stands on whatever step he's on
+            if (!Flat) _golem.Feet = new Vector2(HallLength - _scroll + _golem.X, Ground + Stepped(_scroll + _golem.X));  // stands on whatever step he's on
+            if (!Flat && !_stopReached && _scroll >= BossStop) { _stopReached = true; CaveZones.Reach(2); if (!_atBoss) Banner.Show("Checkpoint!", Color.Gold, Color.Black); }
 
             // Smash, breaks every rock in reach in front of him
             _smashLeft = MathF.Max(0, _smashLeft - dt);
@@ -297,7 +339,7 @@ namespace Runner_Game.Screens
             {
                 var p = SmashPoint();
                 var live = new Swing(w, p, _swipeReach, _runner.GroundY - p.Y, _runner.Facing);
-                _golem.Sweep(p, _swipeReach, FistBroken, (q, pad) => live.Hits(q, pad));
+                _boss.Sweep(p, _swipeReach, FistBroken, (q, pad) => live.Hits(q, pad));
             }
             bool inPit = Opening(_runner.Position.X + _scroll) > 0.99f;  // weapon only comes back down in the arena pit
             if (inPit && _weapon != null && _smashLeft > 0 && Controls.IsPressed(PlayerAction.Smash))
@@ -343,8 +385,11 @@ namespace Runner_Game.Screens
                 }
 
                 // The golem, hammers do 1, the Quake Hammer does 2, armor just clinks
-                int golemHit = _golem.Smash(point, _swipeReach, _weapon == ItemId.QuakeHammer ? 2 : 1, FistBroken, (p, pad) => area.Hits(p, pad));
+                if (_boss is ShapeBoss picky) picky.Pick = _weapon == ItemId.Pickaxe;  // the plant only feels the Sacred Pick
+                int golemHit = _boss.Smash(point, _swipeReach, _weapon == ItemId.QuakeHammer ? 2 : 1, FistBroken, (p, pad) => area.Hits(p, pad));
+                if (_boss is ShapeBoss picked) picked.Pick = false;
                 GolemHit(golemHit);
+                if (golemHit == 0 && _boss is Plant && _weapon != ItemId.Pickaxe && !_pickHint) { _pickHint = true; Banner.Show("Only the Sacred Pick can hurt it!", new Color(110, 210, 90), Color.Black); }
                 if (_weapon == ItemId.Hammer && Shop.Momentum > 0)  // Momentum, same as the caves (hitting him or anything he threw counts)
                 {
                     if (Shop.Trait(ItemId.Hammer) && golemHit != 1 && _score == scoreBefore) RunStats.Hurt();
@@ -360,7 +405,7 @@ namespace Runner_Game.Screens
                     if (Vector2.Distance(_boulders[b].Pos, _flail.Head) < _boulders[b].Radius + 18 || (Flail.ChainCuts && _flail.ChainDistance(_boulders[b].Pos) < _boulders[b].Radius)) BreakBoulder(b);  // maxed, the chain cuts them too
                 if (InArena && !_flail.HitBoss)
                 {
-                    int hit = _golem.Smash(_flail.Head, 18, 1, FistBroken);
+                    int hit = _boss.Smash(_flail.Head, 18, 1, FistBroken);
                     if (hit >= 0) { _flail.HitBoss = true; GolemHit(hit); }
                 }
             }
@@ -368,15 +413,15 @@ namespace Runner_Game.Screens
             Iris.Center = new Vector2(_runner.Bounds.X + _runner.Bounds.Width / 2, _runner.Bounds.Y + _runner.Bounds.Height / 2);  // circle opens on him
             if (Fighting) UpdateAbility(dt);
             float bossDt = _slowLeft > 0 ? dt * Shop.SlowFactor : dt;  // time slow drags the golem down
-            if (InArena) _golem.Update(bossDt, _runner, kind => HurtPlayer(Golem.Vein, kind), FistBroken, () => _rollSound.PlaySfx(0.8f, -0.6f, 0f), () => _laserSound.PlaySfx(0.7f, -0.2f, 0f));
+            if (InArena) _boss.Update(bossDt, _runner, kind => HurtPlayer(BossColor, kind), FistBroken, () => _rollSound.PlaySfx(0.8f, -0.6f, 0f), () => _laserSound.PlaySfx(0.7f, -0.2f, 0f));
             if (_done) return;
             _skinFx.Update(dt, _runner, _runner.GroundY, _smashed);
             if (MiniGolem.Active && !_done)  // buddy runs over and punches the boss when its fist is ready
             {
-                int side = _runner.Position.X < _golem.Feet.X ? -1 : 1;
-                Vector2? boss = InArena && Fighting && !_golem.Hidden ? new Vector2(_golem.Feet.X + side * _golem.Body.Radius * 0.7f, 0) : null;
+                int side = _runner.Position.X < _boss.Body.Center.X ? -1 : 1;
+                Vector2? boss = InArena && Fighting && !_boss.Hidden ? new Vector2(_boss.Body.Center.X + side * _boss.Body.Radius * 0.7f, 0) : null;
                 if (_pet.Update(dt, new Vector2(_runner.Position.X - _runner.Facing * 30, 0), boss, x => Ground + Stepped(_scroll + x)))
-                    GolemHit(_golem.Smash(_golem.Body.Center, _golem.Body.Radius, MiniGolem.Damage, FistBroken));
+                    GolemHit(_boss.Smash(_boss.Body.Center, _boss.Body.Radius, MiniGolem.Damage, FistBroken));
             }
             _smashed = false;
             _dust.Update(gameTime);
@@ -400,10 +445,11 @@ namespace Runner_Game.Screens
 
             _time += dt;
             _hintTime -= dt;
+            UpdateBossGhost(dt);
 
             // Boulders roll in from the right, faster and more often the closer you get (none once the arena is in view)
             _spawnTimer -= dt;
-            if (_spawnTimer <= 0 && _scroll < HallLength - 900)
+            if (_spawnTimer <= 0 && _scroll + CameraPush < _lastCover)  // past the last dip it's a breather to the arena
             {
                 var (height, radius, speed) = Lanes[RandomHelper.Next(0, Lanes.Length - 1)];
                 float rush = 1 + Progress * 0.4f;
@@ -424,7 +470,7 @@ namespace Runner_Game.Screens
                 if (pos.X < -radius - 20) { _boulders.RemoveAt(b); _boulderTints.RemoveAt(b); continue; }
                 if (_hurtTime <= 0 && !Settings.Invincible && new BoundingCircle(pos, radius * (radius < 32 ? 0.85f : 1f)).CollidesWith(_runner.Bounds))
                 {
-                    _health -= _armor == ItemId.HazardHat ? Shop.Value(ItemId.HazardHat) * 1.36f : 0.34f;  // hat softens rocks like the caves
+                    _health -= (Shop.IsEquipped(ItemId.HazardHat) ? Shop.Value(ItemId.HazardHat) * 1.36f : 0.34f) * Shop.DamageTaken;  // hat softens rocks like the caves
                     _hurtTime = 1f; _gotHit = true;
                     Sfx.Play("hurt", 0.7f);
                     RunStats.Hurt();
@@ -438,10 +484,10 @@ namespace Runner_Game.Screens
             }
 
             // Golem's down: a big freeze on the kill, then he crumbles with sparks bursting off him and the screen shaking
-            if (InArena) Achievements.Unlock("arena");
-            if (_golem.Dying)
+            if (InArena && !Flat) Achievements.Unlock("arena");
+            if (_boss.Dying)
             {
-                if (_winT == 0) { HitStop.Freeze(0.3f); _shakeTime = 0.6f; Kick(_golem.Body.Center, 2f); Rumble.Death(); }
+                if (_winT == 0) { HitStop.Freeze(0.3f); _shakeTime = 0.6f; Kick(_boss.Body.Center, 2f); Rumble.Death(); }
                 _winT += dt;
                 if (_winT < 2.4f)
                 {
@@ -449,19 +495,22 @@ namespace Runner_Game.Screens
                     if ((_winSpark -= dt) <= 0)
                     {
                         _winSpark = 0.11f;
-                        float a = RandomHelper.NextFloat(0, MathHelper.TwoPi), r = RandomHelper.NextFloat(0, _golem.Body.Radius);
-                        var at = _golem.Body.Center + new Vector2(MathF.Cos(a), MathF.Sin(a)) * r;
-                        _crash.PlaceCrash(at, RandomHelper.Next(0, 2) switch { 0 => new Color(255, 210, 90), 1 => Golem.Vein, _ => new Color(150, 140, 130) });
+                        float a = RandomHelper.NextFloat(0, MathHelper.TwoPi), r = RandomHelper.NextFloat(0, _boss.Body.Radius);
+                        var at = _boss.Body.Center + new Vector2(MathF.Cos(a), MathF.Sin(a)) * r;
+                        _crash.PlaceCrash(at, RandomHelper.Next(0, 2) switch { 0 => new Color(255, 210, 90), 1 => BossColor, _ => new Color(150, 140, 130) });
                         _crashSound.PlaySfx(0.35f, RandomHelper.NextFloat(-0.3f, 0.3f), 0f);
                     }
                 }
             }
-            if (_golem.Dead && !_leaving && (_clearTimer += dt) > 0.8f)
+            if (_boss.Dead && !_leaving && (_clearTimer += dt) > 0.8f)
             {
-                Achievements.Unlock("golem");
-                Achievements.Add("golems");
-                if (!_gotHit) Achievements.Unlock("flawless");
-                _score += 2000;
+                if (!Flat)
+                {
+                    Achievements.Unlock("golem");
+                    Achievements.Add("golems");
+                    if (!_gotHit) Achievements.Unlock("flawless");
+                }
+                _score += Flat ? 1000 : 2000;
                 _leaving = true;
                 _runner.AutoWalkTo = -140;  // heads back out the way he came
                 _runner.FlipToFacing = true;
@@ -518,7 +567,7 @@ namespace Runner_Game.Screens
         private void HurtPlayer(Color tint, string kind = "hit")
         {
             if (_hurtTime > 0 || _done || Settings.Invincible) return;
-            if (kind == "ground" && _armor == ItemId.HoverBoots) return;  // floats over the shockwaves
+            if (kind == "ground" && Shop.IsEquipped(ItemId.HoverBoots)) return;  // floats over the shockwaves
             Sfx.Play("hurt", 0.7f);
             if (_bubbleLeft > 0 && Shop.Trait(ItemId.BubbleShield)) return;  // maxed bubble: untouchable till it runs out
             if (_bubbleLeft > 0)  // bubble pops instead
@@ -530,11 +579,11 @@ namespace Runner_Game.Screens
             }
             // Same armor perks as the caves (cave rock hit is 0.25 of health, a spike 0.5, golem hits are a bit harder at 0.34)
             float damage = 0.34f;
-            if (kind == "rock" && _armor == ItemId.HazardHat) damage = Shop.Value(ItemId.HazardHat) * 1.36f;
-            if (kind == "ground" && _armor == ItemId.CrystalPlate) damage = Shop.Value(ItemId.CrystalPlate) * 0.68f;
-            if (_armor == ItemId.GolemiteCharm) damage *= MathF.Abs(Shop.Value(ItemId.GolemiteCharm));  // everything in here is the golem
+            if (kind == "rock" && Shop.IsEquipped(ItemId.HazardHat)) damage = Shop.Value(ItemId.HazardHat) * 1.36f;
+            if (kind == "ground" && Shop.IsEquipped(ItemId.CrystalPlate)) damage = Shop.Value(ItemId.CrystalPlate) * 0.68f;
+            if (Shop.IsEquipped(ItemId.GolemiteCharm)) damage *= MathF.Abs(Shop.Value(ItemId.GolemiteCharm));  // everything in here is the golem
             if (damage <= 0) return;
-            _health -= damage;
+            _health -= damage * Shop.DamageTaken;
             _hurtTime = 1f; _gotHit = true;
             RunStats.Hurt();  // combo is gone
             HitStop.Freeze(0.07f);
@@ -544,14 +593,14 @@ namespace Runner_Game.Screens
             if (kind == "laser") _fx.Play(SpriteFx.Kind.SparkMedium, mid, 1.6f, new Color(255, 120, 90));
             else if (kind == "ground") _fx.Play(SpriteFx.Kind.Ice, mid, 1.4f);
             else _crash.PlaceCrash(mid, tint);  // fists, rocks, walls, spikes
-            if (_health <= 0.001f && _armor == ItemId.PhoenixHeart && !_revived)  // comes back once, like the caves
+            if (_health <= 0.001f && Shop.IsEquipped(ItemId.PhoenixHeart) && !_revived)  // comes back once, like the caves
             {
                 _revived = true; _hurtTime = 1.5f;
                 _fx.Play(SpriteFx.Kind.LevelUp, RunnerFeet(), 1.5f * _runner.Bounds.Height / 58f, null, false, 1f, RunnerFeet);  // second life
                 _health = MathF.Max(0.05f, _maxHealth * Shop.Value(ItemId.PhoenixHeart));
                 return;
             }
-            if (_health <= 0.001f) End(kind == "laser" ? DeathCause.Laser : DeathCause.Golem);
+            if (_health <= 0.001f) End(kind == "laser" ? DeathCause.Laser : _cave switch { 0 => DeathCause.Bat, 1 => DeathCause.Dragon, 2 => DeathCause.Plant, _ => DeathCause.Golem });
         }
 
         // Same abilities as the caves, but aimed at the golem
@@ -565,14 +614,14 @@ namespace Runner_Game.Screens
                 var (pos, angle) = _rockets[r];
                 if (Shop.Level(ItemId.RocketLauncher) >= 2)  // homing, turns toward the golem
                 {
-                    float want = MathF.Atan2(_golem.Body.Center.Y - pos.Y, _golem.Body.Center.X - pos.X);
+                    float want = MathF.Atan2(_boss.Body.Center.Y - pos.Y, _boss.Body.Center.X - pos.X);
                     float diff = MathF.Atan2(MathF.Sin(want - angle), MathF.Cos(want - angle));
                     angle += MathHelper.Clamp(diff, -4f * dt, 4f * dt);
                 }
                 pos += new Vector2(MathF.Cos(angle), MathF.Sin(angle)) * 700 * dt;
                 _rockets[r] = (pos, angle);
                 _dust.PlaceDust(pos - new Vector2(MathF.Cos(angle), MathF.Sin(angle)) * 28, new Color(170, 160, 150));  // smoke trail
-                int hit = _golem.Smash(pos, 12, 2, FistBroken);
+                int hit = _boss.Smash(pos, 12, 2, FistBroken);
                 if (hit >= 0 || pos.X < -40 || pos.X > 900 || pos.Y < -40 || pos.Y > 500)
                 {
                     if (hit >= 0) { Sfx.Play("rocket_boom", 0.6f); _fx.Play(SpriteFx.Kind.Boom, pos, 2f, null, false, 1.7f); _crashSound.PlaySfx(0.9f, -0.2f, 0f); _shakeTime = 0.2f; if (hit == 1) { _score += RunStats.Points(150); Kick(pos, 0.7f); } }
@@ -591,10 +640,11 @@ namespace Runner_Game.Screens
                     IceAt(bx, dir);
                 }
                 _quakes[q] = (x, dir);
-                if (MathF.Abs(x - _golem.Feet.X) < 30)  // rolls into his feet
+                var body = _boss.Body;
+                if (MathF.Abs(x - body.Center.X) < 30 && body.Center.Y + body.Radius > Ground + ArenaDrop - 90)  // rolls into him (not a flier up high)
                 {
-                    int hit = _golem.Smash(new Vector2(_golem.Feet.X, _golem.Body.Center.Y), 1, 1, FistBroken);
-                    if (hit == 1) { _fx.Play(SpriteFx.Kind.Ice, new Vector2(x, Ground + Stepped(_scroll + x) - 20), 1.8f); _score += RunStats.Points(100); Kick(_golem.Body.Center, 0.7f); }
+                    int hit = _boss.Smash(body.Center, 1, 1, FistBroken);
+                    if (hit == 1) { _fx.Play(SpriteFx.Kind.Ice, new Vector2(x, Ground + Stepped(_scroll + x) - 20), 1.8f); _score += RunStats.Points(100); Kick(body.Center, 0.7f); }
                     _quakes.RemoveAt(q); continue;
                 }
                 if (x < -40 || x > 900) _quakes.RemoveAt(q);
@@ -649,7 +699,9 @@ namespace Runner_Game.Screens
 
         private void ShowAreaName()
         {
-            Banner.ShowLair();
+            if (Flat) Banner.Show(CaveZones.Bosses[_cave], BossColor, Color.Black);
+            else if (!_atBoss) Banner.ShowLair();
+            if (_swept) Banner.Show("Checkpoint!", Color.Gold, Color.Black, after: true);  // came from the cave, this spot's on the map now
         }
 
         // Beat him: pay out, save the run, and it's back to the title (the circle opens on him there)
@@ -659,7 +711,14 @@ namespace Runner_Game.Screens
             int gems = RunStats.GemsFor(_score);
             Shop.AddGems(gems);
             GameOverScreen.RecordRun(_score, DeathCause.Door);
-            TitleScreen.ReopenNext();
+            if (Settings.TestStart == 0)  // boss down: next cave unlocks and the map points at it
+            {
+                CaveZones.Beaten[_cave] = true;
+                CaveZones.Story = Math.Min(_cave + 1, CaveZones.VoidCave);
+                CaveZones.Checkpoint = 0;
+            }
+            SaveSystem.Save();
+            TitleScreen.ReopenNext(map: true);
             ExitScreen();
         }
 
@@ -704,7 +763,8 @@ namespace Runner_Game.Screens
             float wallOffset = _scroll * 30f / 260f % _wall.Width, pillarOffset = _scroll * 80f / 260f % _pillars.Width;
             float lift = FloorY - 452f;  // the cave art is drawn for a floor at 452
             spriteBatch.Draw(_pixel, new Rectangle(0, 0, viewport.Width, viewport.Height), CeilingColor * TransitionAlpha);
-            for (float x = -wallOffset; x < viewport.Width; x += _wall.Width)
+            if (_backdrop != null) spriteBatch.Draw(_backdrop, new Rectangle(0, 0, viewport.Width, 480 * 452 / 385), Color.White * TransitionAlpha);  // stretched taller so its floor edge (y 385 in the art) lands on the floor tiles at 452
+            else for (float x = -wallOffset; x < viewport.Width; x += _wall.Width)
                 spriteBatch.Draw(_wall, new Rectangle((int)x, (int)(lift + 60), _wall.Width, viewport.Height - (int)(lift + 60)), Color.White * 0.6f * TransitionAlpha);  // stretched down to the bottom
             for (float x = -pillarOffset; x < viewport.Width; x += _pillars.Width)
                 spriteBatch.Draw(_pillars, new Rectangle((int)x, (int)(lift + 60), _pillars.Width, viewport.Height - (int)(lift + 60)), Color.White * TransitionAlpha);
@@ -716,7 +776,7 @@ namespace Runner_Game.Screens
             for (int sx = 0; sx < viewport.Width; sx += Slice)
             {
                 float worldX = sx + _scroll, y = FloorY + Stepped(worldX);
-                int id = _floor.TileAtLooping(0, _scroll, sx, FloorTile);
+                int id = _boss is Bat && Bat.InPit(sx) ? 11 : _floor.TileAtLooping(0, _scroll, sx, FloorTile);  // 11 = the cave's pit gap tile
                 int inTile = (int)(worldX % Tilemap.TileSize) / Slice * Slice;
                 spriteBatch.Draw(_floor.Tileset, new Vector2(sx, y), new Rectangle(id * Tilemap.TileSize + inTile, 0, Slice, Tilemap.TileSize), Color.White * TransitionAlpha);
                 spriteBatch.Draw(_pixel, new Rectangle(sx, (int)y + Tilemap.TileSize, Slice, viewport.Height), CeilingColor * TransitionAlpha);
@@ -724,11 +784,11 @@ namespace Runner_Game.Screens
 
 
             _fx.Draw(spriteBatch, TransitionAlpha, true);  // floor effects behind him and the golem
-            if (HallLength - _scroll + _golem.X < viewport.Width + 200) _golem.Draw(spriteBatch, TransitionAlpha);
+            if (Flat || HallLength - _scroll + _golem.X < viewport.Width + 200) _boss.Draw(spriteBatch, TransitionAlpha);
 
             // Him (blinks while he can't get hurt again)
             _skinFx.Draw(spriteBatch, _pixel, TransitionAlpha);  // skin particles behind him, a lil see-through
-            if (MiniGolem.Active) _pet.Draw(spriteBatch, _runner.Bounds.Height, TransitionAlpha);
+            if (MiniGolem.Active) _pet.Draw(spriteBatch, _runner.Bounds.Height, TransitionAlpha, _disc);
             if (_hurtTime <= 0 || (int)(_hurtTime * 10) % 2 == 0)
             {
                 float up = MathHelper.Clamp((_runner.GroundY - _runner.Position.Y) / 300f, 0, 1), sw = 56 * (1 - up * 0.5f), sh = 10 * (1 - up * 0.5f);
@@ -749,7 +809,7 @@ namespace Runner_Game.Screens
                 spriteBatch.Draw(_rocketTexture, pos, null, Color.White * TransitionAlpha, angle, new Vector2(_rocketTexture.Width, _rocketTexture.Height / 2f), 1.3f, SpriteEffects.None, 0f);
 
             // Smash range ring around his head like the caves (dim while recharging, fades up when ready)
-            if (Fighting && _weapon != null && _weapon != ItemId.BoomerangFlail && Settings.SmashRingOpacity > 0)
+            if (Fighting && _weapon != null && _weapon != ItemId.BoomerangFlail && Settings.SmashRingOpacity > 0 && !Settings.Rocky)
             {
                 float target = _smashLeft > 0 ? 0.15f : 1f;
                 _ringAlpha = target < _ringAlpha ? target : MathHelper.Min(target, _ringAlpha + (float)gameTime.ElapsedGameTime.TotalSeconds * 1.5f);
@@ -814,18 +874,22 @@ namespace Runner_Game.Screens
             // Rounded bar with a glow, how close the arena is, then the golem's health once you're in
             // Boss fight: a fat health bar with his head on the end
             int barW = InArena ? 320 : 270, barH = InArena ? 20 : 10, barX = viewport.Width / 2 - barW / 2 - (InArena ? 20 : 0), barY = InArena ? 20 : 12;
-            float barFill = InArena ? _golem.Hp / (float)Golem.MaxHp : Progress;
-            var barColor = InArena ? (_golem.Immune ? Golem.Vein : _golem.Enraged ? new Color(170, 90, 255) : new Color(200, 50, 40)) : new Color(110, 190, 110);  // purple once he rages
-            Hud.Bar(spriteBatch, new Rectangle(barX, barY, barW, barH), barFill, barColor, (float)gameTime.TotalGameTime.TotalSeconds, TransitionAlpha);
-            if (InArena)
+            float barFill = InArena ? _boss.BarFill : Progress;
+            var barColor = InArena ? (_boss.Immune ? Golem.Vein : Color.Lerp(Color.Red, Color.LimeGreen, barFill)) : new Color(110, 190, 110);  // green to red like yours, cyan while shielded
+            Hud.Bar(spriteBatch, new Rectangle(barX, barY, barW, barH), barFill, barColor, (float)gameTime.TotalGameTime.TotalSeconds, TransitionAlpha, InArena ? BossGhost() : 0);
+            if (InArena && Flat)  // placeholder head: a dot in the boss's color
             {
-                // halfway notch, he rages once it drops past here
-                spriteBatch.Draw(_pixel, new Rectangle(barX + barW / 2 - 2, barY - 5, 4, barH + 10), Color.Black * 0.8f * TransitionAlpha);
-                spriteBatch.Draw(_pixel, new Rectangle(barX + barW / 2 - 1, barY - 4, 2, barH + 8), (_golem.Enraged ? new Color(200, 150, 255) : Color.White) * TransitionAlpha);
+                var head = new Rectangle(barX + barW + 14, barY + barH / 2 - 16, 32, 32);
+                Hud.Glow(spriteBatch, head.Center.ToVector2(), new Vector2(80, 64), barColor * 0.35f * TransitionAlpha);
+                Hud.Pill(spriteBatch, new Rectangle(head.X - 2, head.Y - 2, head.Width + 4, head.Height + 4), Color.Black * 0.8f * TransitionAlpha);
+                Hud.Pill(spriteBatch, head, (_boss.Immune ? Golem.VeinLight : BossColor) * TransitionAlpha);
+            }
+            else if (InArena)
+            {
                 // his head and shoulders cut out of frame 0, flinches when hit, glows blue while he can't be hurt
                 var head = new Rectangle(36, 23, 30, 20);
                 var at = new Vector2(barX + barW + 10, (int)(barY + barH / 2f - 24));
-                var tint = _golem.Immune ? Golem.VeinLight : Color.White;
+                var tint = _boss.Immune ? Golem.VeinLight : Color.White;
                 Hud.Glow(spriteBatch, at + new Vector2(33, 24), new Vector2(90, 70), barColor * 0.35f * TransitionAlpha);
                 spriteBatch.End();
                 spriteBatch.Begin(samplerState: SamplerState.PointClamp);  // pixel art stays sharp (the HUD batch smooths)
@@ -866,7 +930,7 @@ namespace Runner_Game.Screens
 
             // Crouch hint along the bottom for the first half of the hallway, fades out as you pass the middle
             _hintTime = InArena ? 0 : MathHelper.Clamp((0.5f - Progress) / 0.1f, 0, 1);
-            if (_hintTime > 0)
+            if (_hintTime > 0 && !Settings.Rocky)
             {
                 float fade = _hintTime * 0.8f;
                 Hud.KeyLine(spriteBatch, ScreenManager.MenuFont, "Hold", Controls.Label(PlayerAction.Smash), "to crouch", new Vector2(viewport.Width / 2, viewport.Height - 44), 0.45f, Color.White, fade * TransitionAlpha);
@@ -874,6 +938,7 @@ namespace Runner_Game.Screens
             Banner.Draw(spriteBatch, TransitionAlpha);
             RunStats.DrawCountdown(spriteBatch, big, TransitionAlpha);
             spriteBatch.End();
+            if (Sweeping) { spriteBatch.Begin(samplerState: SamplerState.PointClamp); GameplayScreen.DrawSweepWall(spriteBatch, _pixel, _golem.WallTexture, _sweep, 1f); spriteBatch.End(); }  // over everything, it covered the cave
         }
     }
 }

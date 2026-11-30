@@ -21,7 +21,7 @@ namespace Runner_Game
 
         private Texture2D _sheet;
         private Vector2 _pos;
-        private float _t, _cool = 1.5f, _punch;
+        private float _t, _cool = 1.5f, _punch, _ground;
         private bool _faceLeft, _moving, _placed;
         private float _hover;  // 0 on the floor, 1 floating over a hole
         private readonly Queue<(float T, Vector2 Home)> _trail = new();
@@ -46,7 +46,8 @@ namespace Runner_Game
             float step = attacking ? Speed * dt : MathF.Max(80f, MathF.Abs(dx) * 6f) * dt;  // charges at stuff, eases after you
             if (_moving) { _pos.X += MathF.Sign(dx) * MathF.Min(MathF.Abs(dx), step); _faceLeft = dx < 0; }
             _hover = MathHelper.Clamp(_hover + (holeAt?.Invoke(_pos.X) == true ? 4 : -4) * dt, 0, 1);
-            _pos.Y = floorAt(_pos.X) - _hover * (14 + 3 * MathF.Sin(_t * 5));  // floats over holes with a lil bob
+            _ground = floorAt(_pos.X);
+            _pos.Y = _ground - _hover * (14 + 3 * MathF.Sin(_t * 5));  // floats over holes with a lil bob
             if (Ready && target is Vector2 t && MathF.Abs(t.X - _pos.X) < 30)
             {
                 _faceLeft = t.X < _pos.X;
@@ -57,9 +58,11 @@ namespace Runner_Game
             return false;
         }
 
-        public void Draw(SpriteBatch spriteBatch, float runnerHeight, float alpha)
+        public void Draw(SpriteBatch spriteBatch, float runnerHeight, float alpha, Texture2D shadow = null)
         {
             if (_sheet == null || !_placed) return;
+            if (shadow != null)  // little shadow on the floor, fades out while it floats over a hole
+                spriteBatch.Draw(shadow, new Vector2(_pos.X, _ground - 2), null, Color.Black * 0.45f * (1 - _hover) * alpha, 0f, new Vector2(shadow.Width / 2f), new Vector2(30f / shadow.Width, 6f / shadow.Height), SpriteEffects.None, 0f);
             int row, frame;
             if (_punch > 0) { row = RowPunch; frame = Math.Min(6, 3 + (int)((PunchTime - _punch) / 0.05f)); }
             else if (_moving) { row = RowWalk; frame = (int)(_t / 0.07f) % 10; }

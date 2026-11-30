@@ -38,7 +38,7 @@ namespace Runner_Game.Screens
             _pixel = new Texture2D(ScreenManager.GraphicsDevice, 1, 1);
             _pixel.SetData(new[] { Color.White });
             _button = ScreenManager.Game.Content.Load<Texture2D>("Images/Menu/button");
-            if (_runMusic) _music = ScreenManager.Game.Content.Load<Song>(GameplayScreen.CaveSong(CaveZones.Count - 1));  // the door is at the end of the last cave
+            if (_runMusic) _music = ScreenManager.Game.Content.Load<Song>(GameplayScreen.CaveSong(CaveZones.StoryZone));  // the door is at the end of this cave
             _lastMouse = VirtualMouse.GetState();
         }
 

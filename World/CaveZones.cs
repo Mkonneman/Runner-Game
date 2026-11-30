@@ -6,15 +6,33 @@ using Microsoft.Xna.Framework.Graphics;
 namespace Runner_Game
 {
     /// <summary>
-    /// The cave changes color the deeper he runs (blue -> orange -> green) and stays on the last one
-    /// Each zone is where a boss could go later (Might add those later lol)
+    /// Story: each cave is its own run picked on the map (blue, ember, moss, then the void), with a boss at the end
+    /// Endless: the colors keep cycling, no door
     /// </summary>
     public static class CaveZones
     {
         public const float ZoneLength = 100f;  // seconds in each zone before it starts fading
 
-        // Last flag you ran past (story only), Play Again starts there
+        // Checkpoint in the picked cave Play starts from (0 = the cave, then the boss / hallway), set on the map or by reaching one
         public static int Checkpoint;
+
+        // ---- Story progress, picked on the map
+        public const int Caves = 4, VoidCave = 3, VoidZone = 6;  // blue, ember, moss, then the void (the golem's)
+        public static int Story;                                  // the cave Play starts
+        public static int[] Reached = new int[Caves];             // furthest checkpoint reached in each cave (0 = its start)
+        public static bool[] Beaten = new bool[Caves];            // its boss is down
+        public static bool Unlocked(int cave) => cave == 0 || Beaten[cave - 1];
+        public static readonly string[][] Stops = { new[] { "Cave", "Bat" }, new[] { "Cave", "Dragon" }, new[] { "Cave", "Plant" }, new[] { "Cave", "Hallway", "Golem" } };
+        public static readonly string[] Bosses = { "Ice Bat", "Ember Dragon", "Moss Plant", "Stone Golem" };
+        public static int StoryZone => Story == VoidCave ? VoidZone : Story;
+
+        // Ran past a checkpoint: Play Again and the map start here now (testing starts don't count)
+        public static void Reach(int stop)
+        {
+            if (Settings.TestStart != 0) return;
+            Checkpoint = stop;
+            Reached[Story] = Math.Max(Reached[Story], stop);
+        }
 
         // Hue shift in degrees, the color it gets pulled toward, and how hard it gets pulled
         private static readonly (float Shift, Color Target, float Mix)[] Zones =
@@ -26,27 +44,27 @@ namespace Runner_Game
             (55f, new Color(190, 110, 255), 0.45f),   // amethyst
             (140f, new Color(255, 70, 70), 0.5f),     // crimson
             (-160f, new Color(255, 210, 80), 0.5f),   // gold
+            (250f, new Color(120, 60, 190), 0.75f),   // the void, story only (near black stone, purple light)
         };
 
         public const int StoryCount = 3;  // the normal run is blue, ember, moss, then the door
         public static bool Endless;       // set by the title's Endless button, Play Again keeps it
-        public static int Count => Endless ? Zones.Length : StoryCount;
-        public static int Kind(int zone) => zone % StoryCount;  // which story cave's hazards / music a zone uses
+        public static int Count => Endless ? 6 : StoryCount;  // endless cycles the first 6 colors, never the void
+        public static int Kind(int zone) => zone == VoidZone ? 3 : zone % StoryCount;  // which story cave's hazards / music a zone uses (3 = void)
+        public static bool Has(int zone, int kind) => Kind(zone) == kind || Kind(zone) == 3;  // the void has every cave's hazards
 
         // For the progress bar at the top
-        public static readonly Color[] BarColors = { new(80, 140, 255), new(255, 140, 40), new(110, 230, 120), new(180, 110, 255), new(255, 70, 70), new(255, 210, 80) };
-        public static readonly string[] Names = { "Blue Cave", "Ember Cave", "Moss Cave", "Amethyst Cave", "Crimson Cave", "Gold Cave" };
+        public static readonly Color[] BarColors = { new(80, 140, 255), new(255, 140, 40), new(110, 230, 120), new(180, 110, 255), new(255, 70, 70), new(255, 210, 80), new(150, 80, 230) };
+        public static readonly string[] Names = { "Blue Cave", "Ember Cave", "Moss Cave", "Amethyst Cave", "Crimson Cave", "Gold Cave", "The Void" };
 
         /// <summary>
         /// Which zone you're in, which one it's fading to, and how far along the fade is (0 to 1)
         /// </summary>
         public static (int From, int To, float Blend) At(float time)
         {
+            if (!Endless) return (StoryZone, StoryZone, 0f);  // story: one cave per run
             int zone = (int)(time / ZoneLength);
-            const float blend = 0f;  // hard swap at the zone line, the rock wall sweeping past hides it
-            if (Endless) return (zone % Count, (zone + 1) % Count, blend);  // loops through every color forever
-            if (zone >= Count - 1) return (Count - 1, Count - 1, 0f);  // last color sticks
-            return (zone, zone + 1, blend);
+            return (zone % Count, (zone + 1) % Count, 0f);  // loops every color forever, hard swap at the line (the rock wall sweeping past hides it)
         }
 
         // Recolored copies get made once and reused every run

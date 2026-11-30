@@ -132,7 +132,7 @@ namespace Runner_Game.Screens
             if (_iceTimer <= 0)
             {
                 float x = width + 40;
-                if (cave != 0 && !Only(Settings.Obstacle.Icicles)) _iceTimer = 1f;
+                if (cave is not (0 or 3) && !Only(Settings.Obstacle.Icicles)) _iceTimer = 1f;
                 else if (!Fits(x - 30, x + 30, Lane.Ceiling, -1)) _iceTimer = 0.3f;  // over holes is fine, it only drops when he's close
                 else { _icicles.Add(new Icicle { X = x }); Spawned(); _iceTimer = RandomHelper.NextFloat(MathHelper.Lerp(5f, 3.5f, Difficulty * 3), MathHelper.Lerp(8f, 6f, Difficulty * 3)); }  // blue is the first third of the ramp
             }
@@ -159,7 +159,7 @@ namespace Runner_Game.Screens
                 if (_safeTime <= 0 && _hurtTime <= 0 && body.CollidesWith(IceHurtBounds(ice)))
                 {
                     if (Blocked()) { BreakIcicle(i, true); continue; }
-                    Hurt(_armor == ItemId.HazardHat ? Shop.Value(ItemId.HazardHat) : RockDamage, IceColor, DeathCause.Icicle);
+                    Hurt(Shop.IsEquipped(ItemId.HazardHat) ? Shop.Value(ItemId.HazardHat) : RockDamage, IceColor, DeathCause.Icicle);
                     if (_isGameOver) return;
                     BreakIcicle(i, false);  // shatters on his head
                     continue;
@@ -173,7 +173,7 @@ namespace Runner_Game.Screens
             if (_vineTimer <= 0)
             {
                 float x = width + 80;
-                if (cave != 2 && !Only(Settings.Obstacle.Vines)) _vineTimer = 1f;
+                if (cave is not (2 or 3) && !Only(Settings.Obstacle.Vines)) _vineTimer = 1f;
                 else if (!Fits(x - VineHalf, x + VineHalf, Lane.Ceiling, -1) || !Fits(x - VineHalf, x + GrabZone, Lane.Grab, -1) || OverGap(x - 100, 400)) _vineTimer = 0.3f;  // no wall coming while it holds him, no hole to drop him in
                 else { _vines.Add(new Vine { X = x }); Spawned(); _vineTimer = RandomHelper.NextFloat(5f, 8f); }
             }
@@ -237,7 +237,7 @@ namespace Runner_Game.Screens
             if (_mushTimer <= 0)
             {
                 float x = width + 60;
-                if (cave != 2 && !Only(Settings.Obstacle.Mushrooms)) _mushTimer = 1f;
+                if (cave is not (2 or 3) && !Only(Settings.Obstacle.Mushrooms)) _mushTimer = 1f;
                 else if (!Fits(x - MushroomHalf, x + MushroomHalf, Lane.Floor, 60) || !Fits(x - 40, x + BouncePath, Lane.Air, -1)) _mushTimer = 0.3f;  // clear sky along the bounce
                 else
                 {

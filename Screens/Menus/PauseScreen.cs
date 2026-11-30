@@ -18,7 +18,6 @@ namespace Runner_Game.Screens
         private int _selected;
         private MouseState _lastMouse;
         private Song _runSong;          // what the run was playing, comes back on Resume
-        private TimeSpan _runAt;
 
         public PauseScreen(GameScreen run)
         {
@@ -37,7 +36,6 @@ namespace Runner_Game.Screens
             Rumble.Stop();
             // Swap to Dust Groove while paused, remember where the run song was
             _runSong = MediaPlayer.Queue.ActiveSong;
-            _runAt = MediaPlayer.PlayPosition;
             Music.Play(ScreenManager.Game.Content.Load<Song>("Audio/Music/dust_groove"), 3.5f);
         }
 
@@ -77,7 +75,7 @@ namespace Runner_Game.Screens
         {
             Sfx.Play("menu_pick", 0.5f, 0f);
             RunStats.Countdown = 3f;
-            if (_runSong != null) Music.Play(_runSong, 1f, _runAt);  // picks the run song back up where it was
+            if (_runSong != null) Music.Play(_runSong, 1f);  // the run song comes back (from the top)
             else Music.Stop();
             ExitScreen();
         }

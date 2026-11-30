@@ -10,13 +10,13 @@ namespace Runner_Game
     /// </summary>
     public static class Hud
     {
-        private static Texture2D _circle, _soft, _bumper;
+        private static Texture2D _circle, _soft;
         private static Texture2D _panel;  // crystal frame art
 
         public static void Load(Microsoft.Xna.Framework.Content.ContentManager content)
         {
             _panel = content.Load<Texture2D>("Images/Menu/upgrade_panel");
-            _bumper = content.Load<Texture2D>("Images/HUD/bumper");  // 8-bit left bumper, flipped for the right
+            _pad = content.Load<Texture2D>("Images/HUD/pad_buttons");
             _tray = content.Load<Texture2D>("Images/HUD/ability_tray");
             _keyFont = content.Load<SpriteFont>("Fonts/KeyFont");  // plain bold Arial, the pixel fonts mush up this small
         }
@@ -46,6 +46,41 @@ namespace Runner_Game
             }
         }
 
+        // Controller button art (one sheet), PlayStation uses the blank shapes with its own label drawn on
+        private static Texture2D _pad;
+        private static readonly Dictionary<string, Rectangle> PadArt = new()
+        {
+            ["Y"] = new(4, 4, 46, 47),
+            ["X"] = new(54, 4, 46, 47),
+            ["A"] = new(104, 4, 46, 47),
+            ["B"] = new(154, 4, 47, 47),
+            ["L3"] = new(205, 4, 52, 52),
+            ["R3"] = new(261, 4, 52, 52),
+            ["LT"] = new(317, 4, 35, 45),
+            ["RT"] = new(356, 4, 35, 45),
+            ["View"] = new(395, 4, 44, 44),
+            ["Menu"] = new(443, 4, 46, 45),
+            ["LB"] = new(493, 4, 56, 28),
+            ["RB"] = new(553, 4, 60, 30),
+            ["Up"] = new(617, 4, 44, 44),
+            ["Down"] = new(665, 4, 44, 44),
+            ["Left"] = new(713, 4, 44, 44),
+            ["Right"] = new(761, 4, 44, 44),
+            ["Face"] = new(809, 4, 46, 47),
+            ["Bumper"] = new(859, 4, 56, 28),
+            ["Trigger"] = new(919, 4, 35, 45)
+        };
+        private static string PadArtName(string label) => label switch
+        {
+            "A" or "B" or "X" or "Y" => PlayStation ? "Face" : label,
+            "LB" or "RB" => PlayStation ? "Bumper" : label,
+            "LT" or "RT" => PlayStation ? "Trigger" : label,
+            "LS" => "L3", "RS" => "R3", "L3" or "R3" or "Up" or "Down" or "Left" or "Right" => label,
+            "Start" => "Menu", "Back" => "View",
+            _ => null,
+        };
+        private static float PadScale(Rectangle src, float h) => h / MathF.Max(src.Height, 36);  // keeps the sheet's sizes, bumpers come out shorter than buttons
+
         // Xbox name -> what this pad calls it
         public static string PadLabel(string label) => !PlayStation ? label : label switch { "LB" => "L1", "RB" => "R1", "LT" => "L2", "RT" => "R2", "Start" => "Options", _ => label };
 
@@ -54,12 +89,11 @@ namespace Runner_Game
 
         // How wide a button icon is at this height (square unless the name is long, like Shift)
         private static bool ArrowName(string label) => label is "Up" or "Down" or "Left" or "Right";
-        private static bool Bumper(string label) => Controls.UsingPad && label is "LB" or "RB";
         public static float KeyCapWidth(SpriteFont font, string label, float h) => ArrowName(label) ? h : MathF.Max(h, (_keyFont ?? font).MeasureString(label).X * KeyTextScale(font, h) + 10);
         public static float KeyWidth(SpriteFont font, string label, float h) =>
             !Controls.UsingPad ? KeyCapWidth(font, label, h)
-            : Face(label) || label == "Start" ? h
-            : Bumper(label) ? h * 1.6f
+            : _pad != null && PadArtName(label) is string art ? PadArt[art].Width * PadScale(PadArt[art], h)
+            : Face(label) ? h
             : MathF.Max(h, (_keyFont ?? font).MeasureString(PadLabel(label)).X * KeyTextScale(font, h) + 10);
 
         public static void Key(SpriteBatch spriteBatch, SpriteFont font, string label, Vector2 center, float alpha, float h = 18)
@@ -75,22 +109,19 @@ namespace Runner_Game
                 spriteBatch.DrawString(font, t, new Vector2(center.X - size.X / 2, center.Y - size.Y / 2), c * alpha, 0f, Vector2.Zero, ts, SpriteEffects.None, 0f);
             }
             if (!Controls.UsingPad) { KeyCap(spriteBatch, font, label, center, alpha, h); return; }
-            if (Bumper(label))  // shoulder button shape: big round corner on the outside top, flatter bottom
+            string art = _pad == null ? null : PadArtName(label);
+            if (art != null)
             {
-                var flip = label == "RB" ? SpriteEffects.FlipHorizontally : SpriteEffects.None;
-                int bh = (int)(h * 0.85f);
-                spriteBatch.Draw(_bumper, new Rectangle(box.X, (int)center.Y - bh / 2, box.Width, bh), null, Color.White * alpha, 0f, Vector2.Zero, flip, 0f);  // a touch shorter than the other icons
-                var t = PadLabel(label); var size = font.MeasureString(t) * ts * 0.8f;
-                spriteBatch.DrawString(font, t, new Vector2(center.X - size.X / 2, center.Y - size.Y / 2 + 1), Color.White * alpha, 0f, Vector2.Zero, ts * 0.8f, SpriteEffects.None, 0f);
-                return;
-            }
-            if (label == "Start")  // the menu button: round with three lines (Xbox Menu / PlayStation Options both look like this)
-            {
-                Pill(spriteBatch, new Rectangle(box.X - 1, box.Y - 1, box.Width + 2, box.Height + 2), Color.White * 0.75f * alpha);
-                Pill(spriteBatch, box, new Color(22, 24, 32) * alpha);
-                int lw = (int)(h * 0.44f), lx = (int)center.X - lw / 2, gap = (int)MathF.Max(3, h * 0.2f);
-                for (int k = -1; k <= 1; k++) spriteBatch.Draw(_px, new Rectangle(lx, (int)center.Y + k * gap - 1, lw, 2), Color.White * alpha);
-                return;
+                var src = PadArt[art]; float s = PadScale(src, h);
+                var flip = PlayStation && label is "RB" or "RT" ? SpriteEffects.FlipHorizontally : SpriteEffects.None;  // blank right shoulder = mirrored left
+                spriteBatch.Draw(_pad, center, src, Color.White * alpha, 0f, src.Size.ToVector2() / 2, s, flip, 0f);
+                if (art is "Bumper" or "Trigger")  // L1 / R2 written where the Xbox letters sit
+                {
+                    var t = PadLabel(label); float k = ts * (art == "Trigger" ? 0.62f : 0.8f); var size = font.MeasureString(t) * k;
+                    var at = center + new Vector2(0, art == "Trigger" ? src.Height * s * 0.18f : 0);
+                    spriteBatch.DrawString(font, t, at - size / 2, Color.White * alpha, 0f, Vector2.Zero, k, SpriteEffects.None, 0f);
+                }
+                if (art != "Face") return;  // PlayStation face buttons get their shape drawn on below
             }
             if (!Face(label))  // triggers, d-pad: a pill with the name
             {
@@ -100,8 +131,11 @@ namespace Runner_Game
                 return;
             }
             // face button: round, dark, with the letter (Xbox) or shape (PlayStation) in its color
-            Pill(spriteBatch, new Rectangle(box.X - 1, box.Y - 1, box.Width + 2, box.Height + 2), Color.White * 0.75f * alpha);
-            Pill(spriteBatch, box, new Color(22, 24, 32) * alpha);
+            if (art == null)
+            {
+                Pill(spriteBatch, new Rectangle(box.X - 1, box.Y - 1, box.Width + 2, box.Height + 2), Color.White * 0.75f * alpha);
+                Pill(spriteBatch, box, new Color(22, 24, 32) * alpha);
+            }
             if (!PlayStation)
             {
                 var c = label switch { "A" => new Color(110, 220, 90), "B" => new Color(240, 80, 70), "X" => new Color(80, 150, 255), _ => new Color(250, 210, 60) };
@@ -271,10 +305,12 @@ namespace Runner_Game
         /// <summary>
         /// Glowing rounded bar: dark outline, dim track, glow behind the fill, shine line, pulsing head at the front while it's not full
         /// </summary>
-        public static void Bar(SpriteBatch spriteBatch, Rectangle back, float fill, Color color, float time, float alpha)
+        // ghost = a pale bar of recent damage draining down behind the fill (0 = none)
+        public static void Bar(SpriteBatch spriteBatch, Rectangle back, float fill, Color color, float time, float alpha, float ghost = 0)
         {
             Pill(spriteBatch, new Rectangle(back.X - 2, back.Y - 2, back.Width + 4, back.Height + 4), Color.Black * 0.7f * alpha);  // outline
             Pill(spriteBatch, back, color * 0.22f * alpha);
+            if (ghost > fill) Pill(spriteBatch, new Rectangle(back.X, back.Y, Math.Max(back.Height, (int)(back.Width * MathHelper.Clamp(ghost, 0, 1))), back.Height), new Color(255, 200, 200) * 0.6f * alpha);
             if (fill <= 0) return;
             int filled = Math.Max(back.Height, (int)(back.Width * MathHelper.Clamp(fill, 0, 1)));
             Glow(spriteBatch, new Vector2(back.X + filled / 2f, back.Center.Y), new Vector2(filled + 18, back.Height * 3), color * 0.35f * alpha);  // soft light behind the fill

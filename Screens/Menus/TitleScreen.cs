@@ -46,30 +46,31 @@ namespace Runner_Game.Screens
         private float UiAlpha => TransitionAlpha * _caveSlide / CaveHidden;  // menu fades out as the cave slides in
         private bool _gameStarted;
 
-        // Coming back after beating the golem: the arena closed the circle, the title opens it back up on him
-        private static bool _reopen;  // set by the arena, picked up once the title shows again
-        public static void ReopenNext() => _reopen = true;
+        // Coming back after beating a boss: the arena closed the circle, the title opens it back up on him (then the map, next cave picked)
+        private static bool _reopen, _openMap;  // set by the arena, picked up once the title shows again
+        public static void ReopenNext(bool map = false) { _reopen = true; _openMap |= map; }
 
         // Timer for the blinking "Press Enter" text
         private float _blinkTimer;
 
         // Stone buttons in a row under the logo (click them, or Tab for the shop)
         private int _selectedButton = -1;  // which button the keys / controller picked (-1 means none, Enter just plays)
-        // All the buttons stacked down the left edge, centered top to bottom (Endless slots in once the golem is beaten)
+        // All the buttons stacked down the left edge, centered top to bottom (Map on top, Endless slots in once the golem is beaten)
         private static Rectangle Stacked(int slot)
         {
-            int count = Achievements.Has("golem") ? 6 : 5;
+            int count = Achievements.Has("golem") ? 7 : 6;
             const int H = 44, Gap = 10;
             return new Rectangle(14, (480 - (count * H + (count - 1) * Gap)) / 2 + slot * (H + Gap), 170, H);
         }
         private static bool EndlessOn => Achievements.Has("golem");
-        private static Rectangle ShopButton => Stacked(0);
-        private static Rectangle GearButton => Stacked(1);
-        private static Rectangle TrophyButton => Stacked(2);
-        private static Rectangle EndlessButton => Stacked(3);
-        private static Rectangle HowToPlayButton => Stacked(EndlessOn ? 4 : 3);
-        private static Rectangle SettingsButton => Stacked(EndlessOn ? 5 : 4);
-        private static Rectangle[] ButtonRects => new[] { ShopButton, GearButton, HowToPlayButton, SettingsButton, TrophyButton, EndlessButton };  // same order as the button indexes
+        private static Rectangle MapButton => Stacked(0);
+        private static Rectangle ShopButton => Stacked(1);
+        private static Rectangle GearButton => Stacked(2);
+        private static Rectangle TrophyButton => Stacked(3);
+        private static Rectangle EndlessButton => Stacked(4);
+        private static Rectangle HowToPlayButton => Stacked(EndlessOn ? 5 : 4);
+        private static Rectangle SettingsButton => Stacked(EndlessOn ? 6 : 5);
+        private static Rectangle[] ButtonRects => new[] { ShopButton, GearButton, HowToPlayButton, SettingsButton, TrophyButton, EndlessButton, MapButton };  // same order as the button indexes
 
         // Arrow / d-pad step: the closest button that way (straight lines win over diagonals), up off the top goes back to Play
         private static int Step(int from, Point dir, bool endless)
@@ -155,7 +156,7 @@ namespace Runner_Game.Screens
             _pixel.SetData(new[] { Color.White });
             _button = content.Load<Texture2D>("Images/Menu/title_button");
             _leaderFont = content.Load<SpriteFont>("Fonts/LeaderFont");  // the other screens keep the old button
-            foreach (var (label, file) in new[] { ("Shop", "shop"), ("Gear", "gear"), ("Trophies", "trophy"), ("How to Play", "help"), ("Settings", "settings"), ("Endless", "endless") })
+            foreach (var (label, file) in new[] { ("Shop", "shop"), ("Gear", "gear"), ("Trophies", "trophy"), ("How to Play", "help"), ("Settings", "settings"), ("Endless", "endless"), ("Map", "map") })
                 _icons[label] = content.Load<Texture2D>("Images/Menu/title_" + file);
             _logo = content.Load<Texture2D>("Images/Menu/logo");
             _glow = content.Load<Texture2D>("Images/Particles/particle");
@@ -211,11 +212,19 @@ namespace Runner_Game.Screens
             else spriteBatch.Draw(_pixel, new Rectangle(x - 1, y - 1, t < 0.5f ? 3 : 2, t < 0.5f ? 3 : 2), b.Color * fade);
         }
 
-        // New run from wherever the Start at setting says (hallway and boss skip the caves)
+        // New run from the cave + checkpoint picked on the map (the Start at test setting overrides it)
         public static GameScreen NewRun()
         {
             RunStats.Reset();  // fresh stats and combo
-            return Settings.TestStart >= 4 && !CaveZones.Endless ? new ArenaScreen(0) : new GameplayScreen();
+            if (CaveZones.Endless) return new GameplayScreen();
+            switch (Settings.TestStart)  // Map, Blue, Ember, Moss, Void, Bat, Dragon, Plant, Hallway, Golem
+            {
+                case >= 1 and <= 4: CaveZones.Story = Settings.TestStart - 1; CaveZones.Checkpoint = 0; break;
+                case >= 5 and <= 7: CaveZones.Story = Settings.TestStart - 5; CaveZones.Checkpoint = 1; break;
+                case 8 or 9: CaveZones.Story = CaveZones.VoidCave; CaveZones.Checkpoint = Settings.TestStart - 7; break;
+            }
+            int stop = CaveZones.Checkpoint;
+            return stop == 0 ? new GameplayScreen() : new ArenaScreen(0, CaveZones.Story, atBoss: stop == 2);
         }
 
         public override void Update(GameTime gameTime, bool otherScreenHasFocus, bool coveredByOtherScreen)
@@ -239,6 +248,7 @@ namespace Runner_Game.Screens
                 _reopen = false;
                 Iris.Center = new Vector2(_runner.Bounds.X + _runner.Bounds.Width / 2, _runner.Bounds.Y + _runner.Bounds.Height / 2);
                 Iris.Start();
+                if (_openMap) { _openMap = false; ScreenManager.AddScreen(new MapScreen()); }  // next cave's ready, show it
             }
 
             // Background scrolls until Enter, then he runs into the cave and the game starts
@@ -258,15 +268,14 @@ namespace Runner_Game.Screens
             else if (!_gameStarted)
             {
                 _gameStarted = true;
-                CaveZones.Checkpoint = 0;  // from the title it's always a fresh run, Play Again keeps the flag
-                ScreenManager.AddScreen(NewRun());
+                ScreenManager.AddScreen(NewRun());  // wherever the map points
                 Iris.Start();
             }
 
             // Keep the title music going while the title is showing
             // (it gets stopped when the player crashes, and the boss song keeps playing after the arena so swap that out too)
             // only once nothing is left above it, a run fading out after Play Again would let it steal the new run's song
-            if (!coveredByOtherScreen && !_gameStarted && ScreenManager.GetScreens()[^1] == this) Music.Play(_titleMusic, 2f, resume: true);
+            if (!coveredByOtherScreen && !_gameStarted && ScreenManager.GetScreens()[^1] == this) Music.Play(_titleMusic, 2f);
         }
 
         public override void HandleInput(GameTime gameTime, InputState input)
@@ -298,6 +307,7 @@ namespace Runner_Game.Screens
             if (click && HowToPlayButton.Contains(mouse.Position)) open = 2;
             if (click && SettingsButton.Contains(mouse.Position)) open = 3;
             if (click && TrophyButton.Contains(mouse.Position)) open = 4;
+            if (click && MapButton.Contains(mouse.Position)) open = 6;
             if (!_enteringCave && click && Achievements.Has("golem") && EndlessButton.Contains(mouse.Position))
             {
                 // Endless, the caves just keep cycling colors, no door or boss
@@ -309,7 +319,7 @@ namespace Runner_Game.Screens
             if (!_enteringCave && open >= 0)
             {
                 Sfx.Play("menu_pick", 0.5f, 0f);
-                ScreenManager.AddScreen(open == 0 ? new ShopScreen() : open == 1 ? new GearScreen() : open == 2 ? new HowToPlayScreen() : open == 3 ? new SettingsScreen() : new AchievementsScreen());
+                ScreenManager.AddScreen(open == 0 ? new ShopScreen() : open == 1 ? new GearScreen() : open == 2 ? new HowToPlayScreen() : open == 3 ? new SettingsScreen() : open == 6 ? new MapScreen() : new AchievementsScreen());
                 return;
             }
 
@@ -381,15 +391,21 @@ namespace Runner_Game.Screens
             {
                 Hud.KeyLine(spriteBatch, ScreenManager.BigFont, "Press", Controls.UsingPad ? "RT" : "Enter", "to Start", new Vector2(viewport.Width / 2f, 250), 0.75f, Color.Yellow, UiAlpha);
             }
+            if (!_enteringCave)  // where Play goes, change it on the Map
+            {
+                int zone = CaveZones.StoryZone;
+                DrawCentered(CaveZones.Names[zone] + (CaveZones.Checkpoint > 0 ? "  -  " + CaveZones.Stops[CaveZones.Story][CaveZones.Checkpoint] : ""), 296, CaveZones.BarColors[zone], 0.45f, ScreenManager.TitleFont);
+            }
 
             DrawLeaderboard(spriteBatch, viewport);
 
             // Buttons (lit up when the mouse is over them)
             // backing panel: tall on the left, a bit shorter on the right
-            var first = Stacked(0); var last = Stacked(EndlessOn ? 5 : 4);
+            var first = Stacked(0); var last = Stacked(EndlessOn ? 6 : 5);
             var back = new Rectangle(2, first.Y - 24, 198, last.Bottom + 30 - (first.Y - 24));  // extra room so the slanted right side still covers Shop and Settings
             if (_panel == null || _panel.Height != back.Height) { _panel?.Dispose(); _panel = BuildPanel(back.Width, back.Height); }
             ScreenManager.SpriteBatch.Draw(_panel, back, Color.White * UiAlpha);
+            DrawButton(MapButton, "Map", 6);
             DrawButton(ShopButton, "Shop", 0);
             DrawButton(GearButton, "Gear", 1);
             DrawButton(HowToPlayButton, "How to Play", 2);

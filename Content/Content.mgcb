@@ -1071,6 +1071,45 @@
 /processorParam:Version=3.8.5.1
 /build:Images/Arena/hallway.png
 
+#begin Images/Arena/dragon_arena.png
+/importer:TextureImporter
+/processor:TextureProcessor
+/processorParam:ColorKeyColor=255,0,255,255
+/processorParam:ColorKeyEnabled=True
+/processorParam:GenerateMipmaps=False
+/processorParam:PremultiplyAlpha=True
+/processorParam:ResizeToPowerOfTwo=False
+/processorParam:MakeSquare=False
+/processorParam:TextureFormat=Color
+/processorParam:Version=3.8.5.1
+/build:Images/Arena/dragon_arena.png
+
+#begin Images/Arena/plant_arena.png
+/importer:TextureImporter
+/processor:TextureProcessor
+/processorParam:ColorKeyColor=255,0,255,255
+/processorParam:ColorKeyEnabled=True
+/processorParam:GenerateMipmaps=False
+/processorParam:PremultiplyAlpha=True
+/processorParam:ResizeToPowerOfTwo=False
+/processorParam:MakeSquare=False
+/processorParam:TextureFormat=Color
+/processorParam:Version=3.8.5.1
+/build:Images/Arena/plant_arena.png
+
+#begin Images/Arena/bat_arena.png
+/importer:TextureImporter
+/processor:TextureProcessor
+/processorParam:ColorKeyColor=255,0,255,255
+/processorParam:ColorKeyEnabled=True
+/processorParam:GenerateMipmaps=False
+/processorParam:PremultiplyAlpha=True
+/processorParam:ResizeToPowerOfTwo=False
+/processorParam:MakeSquare=False
+/processorParam:TextureFormat=Color
+/processorParam:Version=3.8.5.1
+/build:Images/Arena/bat_arena.png
+
 #begin Images/Arena/arena.png
 /importer:TextureImporter
 /processor:TextureProcessor
@@ -2437,6 +2476,32 @@
 /processorParam:Version=3.8.5.1
 /build:Images/Menu/title_button.png
 
+#begin Images/Menu/map.png
+/importer:TextureImporter
+/processor:TextureProcessor
+/processorParam:ColorKeyColor=255,0,255,255
+/processorParam:ColorKeyEnabled=True
+/processorParam:GenerateMipmaps=False
+/processorParam:PremultiplyAlpha=True
+/processorParam:ResizeToPowerOfTwo=False
+/processorParam:MakeSquare=False
+/processorParam:TextureFormat=Color
+/processorParam:Version=3.8.5.1
+/build:Images/Menu/map.png
+
+#begin Images/Menu/title_map.png
+/importer:TextureImporter
+/processor:TextureProcessor
+/processorParam:ColorKeyColor=255,0,255,255
+/processorParam:ColorKeyEnabled=True
+/processorParam:GenerateMipmaps=False
+/processorParam:PremultiplyAlpha=True
+/processorParam:ResizeToPowerOfTwo=False
+/processorParam:MakeSquare=False
+/processorParam:TextureFormat=Color
+/processorParam:Version=3.8.5.1
+/build:Images/Menu/title_map.png
+
 #begin Images/Menu/title_shop.png
 /importer:TextureImporter
 /processor:TextureProcessor
@@ -2701,6 +2766,13 @@
 /processorParam:Version=3.8.5.1
 /build:Audio/Sfx/Golem/golem_step.wav
 
+#begin Audio/Sfx/Golem/boss_rage.wav
+/importer:WavImporter
+/processor:SoundEffectProcessor
+/processorParam:Quality=Best
+/processorParam:Version=3.8.5.1
+/build:Audio/Sfx/Golem/boss_rage.wav
+
 #begin Audio/Sfx/Golem/golem_roar.wav
 /importer:WavImporter
 /processor:SoundEffectProcessor
@@ -2729,6 +2801,19 @@
 /processorParam:Version=3.8.5.1
 /build:Audio/Sfx/Golem/golem_rise.wav
 
+#begin Images/HUD/pad_buttons.png
+/importer:TextureImporter
+/processor:TextureProcessor
+/processorParam:ColorKeyColor=255,0,255,255
+/processorParam:ColorKeyEnabled=False
+/processorParam:GenerateMipmaps=True
+/processorParam:PremultiplyAlpha=True
+/processorParam:ResizeToPowerOfTwo=False
+/processorParam:MakeSquare=False
+/processorParam:TextureFormat=Color
+/processorParam:Version=3.8.5.1
+/build:Images/HUD/pad_buttons.png
+
 #begin Images/HUD/bumper.png
 /importer:TextureImporter
 /processor:TextureProcessor
@@ -2741,6 +2826,19 @@
 /processorParam:TextureFormat=Color
 /processorParam:Version=3.8.5.1
 /build:Images/HUD/bumper.png
+
+#begin Images/Items/mini_golem.png
+/importer:TextureImporter
+/processor:TextureProcessor
+/processorParam:ColorKeyColor=255,0,255,255
+/processorParam:ColorKeyEnabled=True
+/processorParam:GenerateMipmaps=False
+/processorParam:PremultiplyAlpha=True
+/processorParam:ResizeToPowerOfTwo=False
+/processorParam:MakeSquare=False
+/processorParam:TextureFormat=Color
+/processorParam:Version=3.8.5.1
+/build:Images/Items/mini_golem.png
 
 #begin Images/Items/golemite_charm.png
 /importer:TextureImporter

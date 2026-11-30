@@ -26,7 +26,7 @@ namespace Runner_Game.Screens
         // Audio Handling for the game
         private Song _runnerMusic;
         // Each cave's song, blue / ember / moss
-        private static readonly string[] CaveSongs = { "court_death", "cave_level_loop", "dripping_dangers" };
+        private static readonly string[] CaveSongs = { "court_death", "cave_level_loop", "dripping_dangers", "plunder" };  // blue, ember, moss, void
         public static string CaveSong(int zone) => "Audio/Music/" + CaveSongs[CaveZones.Kind(Math.Max(0, zone))];  // endless colors use their story cave's song
         private SoundEffect _crashSound;
         private SoundEffect _swingSound;   // whoosh on every hammer swing, hit or miss
@@ -51,7 +51,7 @@ namespace Runner_Game.Screens
         private Texture2D _smashIcon;
 
         // How visible the smash range ring is (0 turns it off), set in the settings menu
-        private static float SmashRingOpacity => Settings.SmashRingOpacity;
+        private static float SmashRingOpacity => Settings.Rocky ? 0 : Settings.SmashRingOpacity;  // Rocky: no helper ring
 
         // F1 shows the hit boxes (for checking unfair hits)
 
@@ -72,7 +72,7 @@ namespace Runner_Game.Screens
         private float SmashCooldown;                      // seconds between smashes, from the equipped weapon (a missed smash still uses it)
 
         // Gear from the Gear screen, one weapon, one ability and one armor
-        private ItemId? _weapon, _ability, _armor;  // null = nothing in that slot
+        private ItemId? _weapon, _ability;  // null = nothing in that slot (augments are checked with Shop.IsEquipped)
         private Texture2D _weaponIcon, _abilityIcon;
         private float _abilityCooldown, _abilityCooldownLeft;  // abilities other than Dash keep their own cooldown here (time till the next charge)
         private int _abilityStored = 1, _abilityMax = 1;      // charges ready / how many it holds (maxed Rocket Launcher holds 2)
@@ -168,7 +168,7 @@ namespace Runner_Game.Screens
 
         // Difficulty ramps up from 0 to 1 over the first RampTime seconds so the start is chill and it gets crazy later
         private const float RampTime = CaveZones.ZoneLength * 3;  // ramps across all 3 caves, peaks at the end of green (blue easy, orange medium, green is the real struggle)
-        private float Difficulty => MathHelper.Clamp(_scrollTime / RampTime, 0, 1);
+        private float Difficulty => MathHelper.Clamp(_scrollTime / RampTime + (Settings.Rocky ? 0.25f : 0), 0, 1);  // Rocky starts a quarter of the way up the ramp
         private float SpawnInterval => MathHelper.Lerp(2.6f, 1.2f, Difficulty);  // seconds between rocks
         private const float WallStartTime = 12f;          // just spikes at first, walls come in after this
         private bool _seenWall;                           // has this run had its first wall yet
@@ -237,23 +237,16 @@ namespace Runner_Game.Screens
 
         // How long the cave has been scrolling (stops when he crashes)
         private float _scrollTime;
-        // End of the level, obstacles stop, the door slides in and stops in the middle, then he walks in (boss arena goes behind it later)
-        private const float EndTime = CaveZones.ZoneLength * 3;
-        private const float ClearTime = 7f;               // nothing new spawns this long before the door so the screen is empty
-        private const int DoorClearBonus = 500;
-        private int _endPhase;                            // 0 running, 1 clearing, 2 door sliding in, 3 walking to it, 4 asking if ready, 5 rumbling, 6 opening, 7 walking in, 8 done
-        private const float RumbleTime = 1.4f;            // door + screen shake before it starts opening
-        private const float RattleTime = 0.25f;           // last bit of the rumble the door rocks +-6 degrees
-        private const float StarLife = 0.6f;
-        private readonly List<(Vector2 Pos, Vector2 Vel, float Age)> _stars = new();  // burst when the door flies open
-        private const float DoorFrameTime = 0.08f;        // closed, half open, open, it bursts once the shaking stops
+        // End of the level, obstacles stop, then the cave wall rushes over the screen and the boss arena is behind it
+        private static float EndTime => (CaveZones.Story + 1) * CaveZones.ZoneLength;  // each story cave has its own stretch of the clock
+        private const float ClearTime = 7f;               // nothing new spawns this long before the end so the screen is empty
+        private const int CaveClearBonus = 500;
+        private int _endPhase;                            // 0 running, 1 clearing, 2 done
         private int _bannerZone = -1;                     // which cave name banner showed last
-        private float _scrollSpeed = 1f;                  // slows to 0 as the door rolls into the middle
-        private float _doorX, _doorStartX, _endTimer;
-        private float _noGapFrom = float.MaxValue;        // floor past here has no holes (so the door area is solid)
-        private Texture2D _doorTexture, _floorDecor;
-        private static readonly Color[] PitTints = { new(140, 195, 255), new(255, 135, 80), new(140, 230, 110) };  // pit spikes: icy blue, ember red, moss green
-        private static readonly Color[] DecorTints = { new(185, 200, 235), new(230, 185, 150), new(170, 215, 160) };  // blue, orange, green caves
+        private float _noGapFrom = float.MaxValue;        // floor past here has no holes (so the end is solid)
+        private Texture2D _floorDecor;
+        private static readonly Color[] PitTints = { new(140, 195, 255), new(255, 135, 80), new(140, 230, 110), new(170, 110, 255) };  // pit spikes: icy blue, ember red, moss green, void purple
+        private static readonly Color[] DecorTints = { new(185, 200, 235), new(230, 185, 150), new(170, 215, 160), new(150, 130, 190) };  // blue, orange, green caves, void
         private Texture2D _rocketTexture;                 // foam rocket from the Kenney Blaster Kit (CC0)                   // 6 frames, closed -> lit -> opening -> open
         private float _startScroll;                       // floor scroll the run started at (later caves start further in)
 
@@ -367,7 +360,6 @@ namespace Runner_Game.Screens
             _flail.Load(_content);
             _golemSheet = _content.Load<Texture2D>("Images/Boss/golem_dark");
             _turretTexture = _content.Load<Texture2D>("Images/Gameplay/turret");
-            _doorTexture = _content.Load<Texture2D>("Images/Gameplay/door");
             _floorDecor = _content.Load<Texture2D>("Images/Cave/floor_decor");
             _rocketTexture = _content.Load<Texture2D>("Images/Gameplay/rocket");
             LoadHazards();  // icicles, vines, mushrooms (CaveHazards.cs)
@@ -398,24 +390,21 @@ namespace Runner_Game.Screens
             _runner.LoadContent(_content);
 
 
-            _scrollTime = Settings.TestStart switch { 1 => CaveZones.ZoneLength, 2 => CaveZones.ZoneLength * 2, 3 => EndTime - ClearTime - 1f, _ => 0 };  // testing start from Settings, normally the blue cave
-            if (Settings.CaveEnd && Settings.TestStart <= 2)  // testing: a few seconds before that cave's wall sweeps past (green goes to the door)
-                _scrollTime = Settings.TestStart == 2 ? EndTime - ClearTime - 1f : (Settings.TestStart + 1) * CaveZones.ZoneLength - 6f;
-            StartAtCheckpoint();
+            _scrollTime = CaveZones.Endless ? 0 : CaveZones.Story * CaveZones.ZoneLength;  // later caves start further along the clock, so they run faster and harder
+            if (Settings.CaveEnd && !CaveZones.Endless) _scrollTime = EndTime - ClearTime - 1f;  // testing: right before the door
             _startScroll = FloorScroll;
 
             // Whatever is equipped sets up the run
             _weapon = Shop.Equipped(Slot.Weapon);
             _ability = Shop.Equipped(Slot.Ability);
-            _armor = Shop.Equipped(Slot.Armor);
             RunStats.MaxMultiplier = _weapon == ItemId.Hammer && Shop.Trait(ItemId.Hammer) ? 4f : 3f;
             RunStats.Broke = _ability == ItemId.PatchUp && Shop.Trait(ItemId.PatchUp) ? () => { if (!_isGameOver) _health = MathF.Min(_maxHealth, _health + Shop.LifeSteal); } : null;  // life steal
             SmashCooldown = _weapon is ItemId weapon && weapon != ItemId.Drill ? MathF.Abs(Shop.Value(weapon)) : 0f;
             _fuelMax = _fuel = Shop.Value(ItemId.Drill);
-            if (_armor == ItemId.MirrorHelm) _laserTimer = 15f;  // lasers come sooner (and more often) when you can bounce them
+            if (Shop.IsEquipped(ItemId.MirrorHelm)) _laserTimer = 15f;  // lasers come sooner (and more often) when you can bounce them
             _runner.CanDash = _ability == ItemId.Dash;
             _runner.DashCooldown = MathF.Abs(Shop.Value(ItemId.Dash));
-            if (_armor == ItemId.SpringBoots) _runner.JumpBoost = Shop.Value(ItemId.SpringBoots);
+            if (Shop.IsEquipped(ItemId.SpringBoots)) _runner.JumpBoost = Shop.Value(ItemId.SpringBoots);
             Shop.ApplyBoots(_runner);
             _abilityCooldown = _ability switch { ItemId.PatchUp => 25f, ItemId.BubbleShield => Shop.BubbleCooldown, ItemId.TimeSlow => 20f, ItemId.RocketLauncher => MathF.Abs(Shop.Value(ItemId.RocketLauncher)), _ => 1f };
             _abilityStored = _abilityMax = Shop.AbilityCharges(_ability);
@@ -424,7 +413,7 @@ namespace Runner_Game.Screens
             if (_weapon == null) _weaponIcon = null;  // empty hands, no smash
 
             // Full health (more with the Miner's Vest)
-            _maxHealth = Shop.MaxHealth(_armor);
+            _maxHealth = Shop.MaxHealth;
             _health = _maxHealth;
 
             // Particle systems are updated/drawn by this screen instead of Game.Components, this allows the shakes to be applyed
@@ -509,12 +498,6 @@ namespace Runner_Game.Screens
                 _coinPops[k] = (_coinPops[k].Pos, _coinPops[k].Age + realDt);
                 if (_coinPops[k].Age > CoinPopLife) _coinPops.RemoveAt(k);
             }
-            for (int k = _stars.Count - 1; k >= 0; k--)
-            {
-                var (pos, vel, age) = _stars[k];
-                _stars[k] = (pos + vel * realDt, vel * MathF.Pow(0.92f, realDt * 60), age + realDt);  // fast out, slows down (same at any frame rate)
-                if (age > StarLife) _stars.RemoveAt(k);
-            }
             _kickLeft = MathF.Max(0, _kickLeft - realDt);
             if (_healFill > 0 && (_healFill -= realDt) <= 0) { _healFill = 0; _healFlash = HealFlashTime; }
             _healFlash = MathF.Max(0, _healFlash - realDt);
@@ -528,11 +511,10 @@ namespace Runner_Game.Screens
             Music.Duck = _slowLeft > 0 ? 0.35f : 1f;  // music goes quiet and far away during Time Slow
 
             float scrollWas = FloorScroll;
-            if (!_falling) _scrollTime += realDt * (_slowLeft > 0 ? Shop.SlowFactor : 1f) * _scrollSpeed;  // caves last the same real time no matter the speed, falling in a pit freezes it all
+            if (!_falling) _scrollTime += realDt * (_slowLeft > 0 ? Shop.SlowFactor : 1f);  // caves last the same real time no matter the speed, falling in a pit freezes it all
             _scrollStep = FloorScroll - scrollWas;
             _fx.Shift(-_scrollStep);
             UpdateSweep();
-            UpdateFlags(_falling ? 0 : realDt);
             RunStats.Distance += _scrollStep;
             UpdateEnding(dt);
             if (_isGameOver) return;
@@ -547,7 +529,7 @@ namespace Runner_Game.Screens
             _skinFx.Update(realDt, _runner, FloorY + 22, _smashedLastFrame);
             if (MiniGolem.Active && !_falling) UpdatePet(realDt);
             _smashedLastFrame = false;
-            if (_endPhase < 3) UpdateAbility(realDt);
+            if (_endPhase < 2) UpdateAbility(realDt);
             GearSparkles();
 
             if (!_falling)
@@ -559,10 +541,10 @@ namespace Runner_Game.Screens
             }  // cave change coming, hold everything so nothing hides behind the wall
 
             // Gaps in the floor, step in one while on the ground and down he goes (a dash carries him over though! and Hover Boots just float)
-            if (!_falling && _safeTime <= 0 && _armor != ItemId.HoverBoots && !Settings.Invincible && _runner.IsOnGround && !_runner.IsDashing && _floor.TileAtLooping(0, FloorScroll, _runner.Position.X, FloorTile) == GapTile)
+            if (!_falling && _safeTime <= 0 && !Shop.IsEquipped(ItemId.HoverBoots) && !Settings.Invincible && _runner.IsOnGround && !_runner.IsDashing && _floor.TileAtLooping(0, FloorScroll, _runner.Position.X, FloorTile) == GapTile)
             {
                 // Phoenix Heart catches him right at the edge, otherwise the world pauses while he drops off screen
-                if (_armor == ItemId.PhoenixHeart && !_revived) Crash(new Color(20, 30, 60), DeathCause.Hole);
+                if (Shop.IsEquipped(ItemId.PhoenixHeart) && !_revived) Crash(new Color(20, 30, 60), DeathCause.Hole);
                 else
                 {
                     _runner.Fall();
@@ -570,7 +552,7 @@ namespace Runner_Game.Screens
                 }
             }
             // Hover Boots, little blue sparks under his feet while he floats over a hole
-            _hovering = !_falling && _armor == ItemId.HoverBoots && _runner.IsOnGround && _floor.TileAtLooping(0, FloorScroll, _runner.Position.X, FloorTile) == GapTile;
+            _hovering = !_falling && Shop.IsEquipped(ItemId.HoverBoots) && _runner.IsOnGround && _floor.TileAtLooping(0, FloorScroll, _runner.Position.X, FloorTile) == GapTile;
             _runner.Hovering = _hovering;
             if (_hovering) _hoverDust.PlaceDust(new Vector2(_runner.Position.X + RandomHelper.NextFloat(-8, 8), FloorY), new Color(120, 220, 255));
             if (_falling)
@@ -618,7 +600,7 @@ namespace Runner_Game.Screens
                     if (arc) foreach (var (dx, dy) in DiamondArc()) _diamonds.Add(new Vector2(x + (dx - 3 * 38) * Pace, FloorY - 40 + dy));  // stretched to his jump at this speed
                     Spawned();
                     _seenWall |= isWall;
-                    if (isWall) { _wallWarningSound.PlaySfx(0.8f, 0f, 0.6f); Rumble.Warning(); }  // beep beep from the right side, same time the ! shows
+                    if (isWall && !Settings.Rocky) { _wallWarningSound.PlaySfx(0.8f, 0f, 0.6f); Rumble.Warning(); }  // beep beep from the right side, same time the ! shows
                     _spikeTimer = RandomHelper.NextFloat(MathHelper.Lerp(6f, 3f, Difficulty), MathHelper.Lerp(9f, 5f, Difficulty));
                 }
             }
@@ -647,8 +629,8 @@ namespace Runner_Game.Screens
                 if (!drilling) _drillLoop.Stop();
                 smash = false;
             }
-            if (smash && _smashCooldownLeft > 0 && _weapon != null && _weapon != ItemId.Drill && _endPhase < 3) NotReady(_weaponIcon);
-            if (_smashCooldownLeft == 0 && smash && _weapon != null && _endPhase < 3)
+            if (smash && _smashCooldownLeft > 0 && _weapon != null && _weapon != ItemId.Drill && _endPhase < 2) NotReady(_weaponIcon);
+            if (_smashCooldownLeft == 0 && smash && _weapon != null && _endPhase < 2)
             {
                 _smashCooldownLeft = SmashCooldown;
                 _smashedLastFrame = true;
@@ -700,7 +682,7 @@ namespace Runner_Game.Screens
                         Crash(new Color(70, 96, 170), DeathCause.Wall);
                         return;
                     }
-                    float spikeDamage = _armor == ItemId.CrystalPlate ? Shop.Value(ItemId.CrystalPlate) : SpikeDamage;
+                    float spikeDamage = Shop.IsEquipped(ItemId.CrystalPlate) ? Shop.Value(ItemId.CrystalPlate) : SpikeDamage;
                     if (_hurtTime <= 0 && spikeDamage > 0)
                     {
                         if (Blocked()) { BreakObstacle(i); continue; }
@@ -736,7 +718,7 @@ namespace Runner_Game.Screens
                     var tint = _bolders[i].Tint;
                     if (!Blocked())
                     {
-                        Hurt(_armor == ItemId.HazardHat ? Shop.Value(ItemId.HazardHat) : RockDamage, tint, DeathCause.Rock);
+                        Hurt(Shop.IsEquipped(ItemId.HazardHat) ? Shop.Value(ItemId.HazardHat) : RockDamage, tint, DeathCause.Rock);
                         if (_isGameOver) return; // the rock stays on screen so you can see what got you
                     }
 
@@ -769,15 +751,15 @@ namespace Runner_Game.Screens
         private void UpdateLasers(float dt)
         {
             _laserTimer -= dt;
-            if (_laserTimer <= 0 && CaveZones.Kind(CaveZones.At(_scrollTime).From) != 1 && _armor != ItemId.MirrorHelm && !Only(Settings.Obstacle.Lasers)) _laserTimer = 1f;  // only the ember cave has him (everywhere with the Mirror Helm)
+            if (_laserTimer <= 0 && !CaveZones.Has(CaveZones.At(_scrollTime).From, 1) && !Shop.IsEquipped(ItemId.MirrorHelm) && !Only(Settings.Obstacle.Lasers)) _laserTimer = 1f;  // only the ember cave has him (everywhere with the Mirror Helm)
             if (_laserTimer <= 0)
             {
                 _lasers.Add((_runner.Position.X, 0, false));
                 _spawns++;
-                _laserChargeSound.PlaySfx(0.6f, 0f, 0f);  // whine climbs for the whole warning
+                if (!Settings.Rocky) _laserChargeSound.PlaySfx(0.6f, 0f, 0f);  // whine climbs for the whole warning
                 _laserTimer = RandomHelper.NextFloat(MathHelper.Lerp(14f, 7f, Difficulty), MathHelper.Lerp(20f, 11f, Difficulty));  // rare at first, more often later
-                _laserTimer *= new[] { 2.5f, 1.6f, 1f }[CaveZones.Kind(CaveZones.At(_scrollTime).From)];  // rare in blue, more in orange, full rate in green
-                if (_armor == ItemId.MirrorHelm) _laserTimer *= 0.55f;
+                _laserTimer *= new[] { 2.5f, 1.6f, 1f, 1f }[CaveZones.Kind(CaveZones.At(_scrollTime).From)];  // rare in blue, more in orange, full rate in green
+                if (Shop.IsEquipped(ItemId.MirrorHelm)) _laserTimer *= 0.55f;
             }
 
             for (int i = _lasers.Count - 1; i >= 0; i--)
@@ -797,7 +779,7 @@ namespace Runner_Game.Screens
                            || DistToSegment(new Vector2(cx, r.Y + r.Height - 6), eye, new Vector2(x, FloorY)) < reach;  // down his middle, head to feet
                 if (firing && !bounced && _safeTime <= 0 && inBeam)
                 {
-                    if (_armor == ItemId.MirrorHelm)
+                    if (Shop.IsEquipped(ItemId.MirrorHelm))
                     {
                         // PING, it bounces off his helmet to the right and wrecks whatever is ahead
                         bounced = true;
@@ -863,7 +845,7 @@ namespace Runner_Game.Screens
         // Before the green cave: a sign with the golem's laser crossed out, no lasers past here
         private void DrawNoLaserSign()
         {
-            if (_armor == ItemId.MirrorHelm) return;  // he follows you everywhere with the helm on
+            if (Shop.IsEquipped(ItemId.MirrorHelm) || !CaveZones.Endless) return;  // he follows you everywhere with the helm on, story caves don't change color mid run
             int first = Math.Max(2, (int)(ClockAt(FloorScroll / SpikeSpeed) / CaveZones.ZoneLength) - 1);
             for (int z = first; z <= first + 2; z++)
             {
@@ -922,7 +904,7 @@ namespace Runner_Game.Screens
         private void UpdateAbility(float dt)
         {
             if (_abilityStored < _abilityMax && (_abilityCooldownLeft -= dt) <= 0) { _abilityStored++; _abilityCooldownLeft = _abilityStored < _abilityMax ? _abilityCooldown : 0; }  // refills one at a time
-            if (_ability != null && _endPhase < 3 && Controls.IsPressed(PlayerAction.Dash)
+            if (_ability != null && _endPhase < 2 && Controls.IsPressed(PlayerAction.Dash)
                 && (_ability == ItemId.Dash ? _runner.DashCooldownLeft > 0 && !_runner.IsDashing : _abilityStored == 0))  // (a dash that just fired isn't "not ready")
                 NotReady(_abilityIcon);
             if (_ability == null || _ability == ItemId.Dash || _abilityStored == 0 || !Controls.IsPressed(PlayerAction.Dash)) return;
@@ -1255,12 +1237,12 @@ namespace Runner_Game.Screens
         }
 
         /// <summary>
-        /// Runs the end of the level, clears obstacles, rolls the door in, then walks him through it
+        /// Runs the end of the level, clears obstacles, then once the wall covers the screen he's in the boss arena
         /// </summary>
         private void UpdateEnding(float dt)
         {
             float width = ScreenManager.GraphicsDevice.Viewport.Width;
-            if (_endPhase == 0 && !CaveZones.Endless && _scrollTime >= EndTime - ClearTime)  // endless never reaches the door
+            if (_endPhase == 0 && !CaveZones.Endless && _scrollTime >= EndTime - ClearTime)  // endless never ends
             {
                 _endPhase = 1;
                 _noGapFrom = FloorScroll + width + Tilemap.TileSize * 2;  // only floor that's not on screen yet goes solid
@@ -1270,66 +1252,17 @@ namespace Runner_Game.Screens
             // Nothing new shows up from here on
             _spawnTimer = 0; _spikeTimer = 99; _laserTimer = 99; _gemTimer = 99; _diamondTimer = 99; _iceTimer = 99; _vineTimer = 99; _mushTimer = 99;
 
-            switch (_endPhase)
+            if (_endPhase == 1 && _scrollTime >= EndTime)  // the wall's dead center, nothing of the cave shows
             {
-                case 1:
-                    if (_scrollTime >= EndTime) { _endPhase = 2; _doorX = _doorStartX = width + _doorTexture.Width / 12f; }
-                    break;
-                case 2:
-                    // Slides in with the floor, slowing down (constant braking) so it stops dead center
-                    _doorX -= _scrollStep;
-                    float left = _doorX - width / 2;
-                    _scrollSpeed = MathF.Max(0.06f, MathF.Sqrt(MathHelper.Clamp(left / (_doorStartX - width / 2), 0, 1)));
-                    if (left <= 1)
-                    {
-                        _doorX = width / 2;
-                        _scrollSpeed = 0;
-                        _endPhase = 3;
-                        _runner.AutoWalkTo = _doorX;
-                    }
-                    break;
-                case 3:
-                    if (MathF.Abs(_runner.Position.X - _doorX) <= 3)
-                    {
-                        _endPhase = 4;
-                        ScreenManager.AddScreen(new PromptScreen("Something big waits inside...", "Are you ready, or shop first?", "Enter", "Shop first", () => { _endPhase = 5; _endTimer = 0; _shockwaveSound.PlaySfx(0.6f, -0.6f, 0f); }, runMusic: true, thirdLabel: "Gear", third: () => { }));  // low rumble once you say go
-                    }
-                    break;
-                case 5:
-                    // Rumble, the door and the whole screen shake before it gives
-                    _endTimer += dt;
-                    Shake(3f + 4f * _endTimer / RumbleTime, 0.1f);
-                    if (RandomHelper.Next(0, 3) == 0) _rockDust.PlaceDust(new Vector2(_doorX + RandomHelper.NextFloat(-120, 120), SpikeBottom - RandomHelper.NextFloat(0, 180)), new Color(120, 110, 100));
-                    if (_endTimer > RumbleTime)
-                    {
-                        _endPhase = 6; _endTimer = 0; Shake(12f, 0.35f); _crashSound.PlaySfx(0.9f, -0.4f, 0f);  // BOOM it flies open
-                        var middle = new Vector2(_doorX, FloorY - _doorTexture.Height / 2f);
-                        for (int k = 0; k < 14; k++)
-                        {
-                            float a = k * MathHelper.TwoPi / 14 + RandomHelper.NextFloat(-0.2f, 0.2f);
-                            _stars.Add((middle, new Vector2(MathF.Cos(a), MathF.Sin(a)) * RandomHelper.NextFloat(220, 360), 0));
-                        }
-                    }
-                    break;
-                case 6:
-                    _endTimer += dt;
-                    Shake(10f, 0.1f);  // keeps rattling while it opens
-                    if (_endTimer > DoorFrameTime * 2f) { _endPhase = 7; _endTimer = 0; }
-                    break;
-                case 7:
-                    _endTimer += dt;
-                    if (_endTimer > 1.1f)
-                    {
-                        // In he goes, down the hallway into the boss arena (gems get paid out at the end of the arena)
-                        _endPhase = 8;
-                        _score += DoorClearBonus;
-                        _isGameOver = true;
-                        _dash.IsEmitting = false;
-                        _drillLoop.Stop();
-                        ExitScreen();
-                        ScreenManager.AddScreen(new ArenaScreen(_score));
-                    }
-                    break;
+                // Into the boss arena (gems get paid out at the end of the arena)
+                _endPhase = 2;
+                _score += CaveClearBonus;
+                _isGameOver = true;
+                _dash.IsEmitting = false;
+                _drillLoop.Stop();
+                ExitScreen();
+                CaveZones.Reach(1);  // boss checkpoint
+                ScreenManager.AddScreen(new ArenaScreen(_score, CaveZones.Story, swept: true));  // the arena draws the wall leaving
             }
         }
 
@@ -1668,7 +1601,7 @@ namespace Runner_Game.Screens
             HitStop.Freeze(0.07f);
             _dmgFrom = _dmgFill > 0 ? DamageGhost() : _healFill > 0 ? ShownHealth() : _health;
             _healFill = 0;  // a hit cancels a heal still filling
-            _health -= damage;
+            _health -= damage * Shop.DamageTaken;
             _dmgFill = HealFillTime;
             if (_health <= 0.001f)
             {
@@ -1693,7 +1626,7 @@ namespace Runner_Game.Screens
             if (Settings.Invincible) return;
             cause = Blame(cause);  // vines and mushrooms take the credit
             // Phoenix Heart, back up once with some health and a moment to get clear
-            if (_armor == ItemId.PhoenixHeart && !_revived)
+            if (Shop.IsEquipped(ItemId.PhoenixHeart) && !_revived)
             {
                 _revived = true;
                 Heal(MathF.Max(0.05f, _maxHealth * Shop.Value(ItemId.PhoenixHeart)), false);
@@ -1741,7 +1674,7 @@ namespace Runner_Game.Screens
 
         private Texture2D _darkHole;  // black with a soft see-through circle in the middle
         private const float LightRadius = 450f, LightWidth = 820f;  // tall enough for jumps, a bit tighter around him
-        private static readonly (float Dark, float Size)[] CaveLight = { (0.45f, 1.3f), (0.6f, 1.15f), (0.74f, 1f) };  // blue, ember, moss
+        private static readonly (float Dark, float Size)[] CaveLight = { (0.45f, 1.3f), (0.6f, 1.15f), (0.74f, 1f), (0.82f, 0.9f) };  // blue, ember, moss, void (darkest)
 
         private void DrawDarkness(SpriteBatch spriteBatch, Vector2 light, Matrix shake)
         {
@@ -1817,40 +1750,18 @@ namespace Runner_Game.Screens
                 _fx.DrawLoop(spriteBatch, SpriteFx.Kind.PitIce, new Vector2(x, FloorY + 32), 0.9f, pitTint, pitTime * 0.6f + column);
             }
             DrawNoLaserSign();
-            DrawFlags();
             DrawFloorDecor(Color.Lerp(DecorTints[CaveZones.Kind(Math.Max(0, zoneFrom))], DecorTints[CaveZones.Kind(Math.Max(0, zoneTo))], zoneBlend));
 
             // Turrets dropping out of the roof, a thin blinking aim line while it charges
             foreach (var (x, time, _) in _lasers)
             {
                 var eye = LaserEye(x, time);
-                if (time < LaserWarn && time > TurretSlide && (int)(time * 12) % 2 == 0)
+                if (time < LaserWarn && time > TurretSlide && (int)(time * 12) % 2 == 0 && !Settings.Rocky)
                     Segment(eye, new Vector2(x, FloorY), 2f, new Color(80, 200, 255) * 0.6f * TransitionAlpha);
                 spriteBatch.Draw(_turretTexture, new Vector2(x - _turretTexture.Width / 2f, eye.Y - TurretBottom), Color.White * TransitionAlpha);
                 float charge = MathHelper.Clamp(time / LaserWarn, 0, 1);
                 if (time < LaserWarn + LaserFire)
                     spriteBatch.Draw(_glowTexture, eye, null, new Color(80, 190, 255) * charge * 0.8f * TransitionAlpha, 0f, new Vector2(8), 0.6f + 1.8f * charge, SpriteEffects.None, 0f);  // eye winds up
-            }
-
-            // The end door with the cave wall closing everything off on the far side
-            if (_endPhase >= 2)
-            {
-                int frameWidth = _doorTexture.Width / 6;
-                int frame = _endPhase < 6 ? 0 : _endPhase == 6 && _endTimer < DoorFrameTime ? 3 : 5;  // skips the in between frames
-                int jitter = _endPhase == 5 ? RandomHelper.Next(-2, 2) : _endPhase == 6 ? RandomHelper.Next(-5, 5) : 0;  // rattles while it rumbles
-                // Right before it opens it rocks back and forth on its bottom +-6 degrees
-                float rattle = _endPhase == 5 && _endTimer > RumbleTime - RattleTime ? MathHelper.ToRadians(6f) * MathF.Sin((_endTimer - (RumbleTime - RattleTime)) / RattleTime * MathHelper.TwoPi * 3) : 0f;
-                spriteBatch.Draw(_doorTexture, new Vector2(_doorX + jitter, FloorY + 10), new Rectangle(frame * frameWidth, 0, frameWidth, _doorTexture.Height),
-                    new Color(62, 62, 68) * TransitionAlpha, rattle, new Vector2(frameWidth / 2f, _doorTexture.Height), 1f, SpriteEffects.None, 0f);  // dark grey, the boss is behind it
-                // Burst of stars, little 4 point sparkles that shrink as they fade
-                foreach (var (pos, _, age) in _stars)
-                {
-                    float t = age / StarLife;
-                    int arm = (int)(10 * (1 - t)) + 2;
-                    var c = Color.Lerp(Color.White, new Color(255, 220, 120), t) * (1 - t) * TransitionAlpha;
-                    spriteBatch.Draw(_pixel, new Rectangle((int)pos.X - arm, (int)pos.Y - 1, arm * 2, 3), c);
-                    spriteBatch.Draw(_pixel, new Rectangle((int)pos.X - 1, (int)pos.Y - arm, 3, arm * 2), c);
-                }
             }
 
             // Draw the ground obstacles, walls and crystals take on the cave color too
@@ -1895,7 +1806,7 @@ namespace Runner_Game.Screens
             // Blinking red ! at the right edge while a wall is still off screen
             foreach (var spike in _spikes)
             {
-                if (spike.IsWall && WallRectangle(spike.X).Left > viewport.Width && (int)(_scrollTime * 10) % 2 == 0)
+                if (spike.IsWall && !Settings.Rocky && WallRectangle(spike.X).Left > viewport.Width && (int)(_scrollTime * 10) % 2 == 0)
                 {
                     spriteBatch.DrawString(font, "!", new Vector2(viewport.Width - 40, 200), Color.Red * TransitionAlpha, 0f, Vector2.Zero, 2f, SpriteEffects.None, 0f);
                 }
@@ -1957,8 +1868,7 @@ namespace Runner_Game.Screens
             _fx.Draw(spriteBatch, TransitionAlpha, true);  // floor effects (rock debris, ice wave, heal) behind him
 
             // The lantern hangs on his back hip, drawn first so he covers part of it
-            float walkIn = _endPhase >= 7 ? MathF.Max(0, 1 - _endTimer) : 1f;  // fades into the tunnel
-            spriteBatch.Draw(_lanternTexture, LanternHandle(), null, Color.White * walkIn * TransitionAlpha, LanternSwing(), new Vector2(_lanternTexture.Width / 2f, 0), 1f, SpriteEffects.None, 0f);
+            spriteBatch.Draw(_lanternTexture, LanternHandle(), null, Color.White * TransitionAlpha, LanternSwing(), new Vector2(_lanternTexture.Width / 2f, 0), 1f, SpriteEffects.None, 0f);
 
             // Red flash after a hit (stronger for bigger hits), then blinks while he can't be hurt
             float hurtRed = _hurtTime > 0 ? MathF.Min(1, _hurtTime * 1.3f) : 0;  // full red on the hit, fades back to normal
@@ -1969,12 +1879,11 @@ namespace Runner_Game.Screens
             else if (_safeTime > 0) _runner.Color = PlayerTint * 0.5f * TransitionAlpha;  // See through while untouchable so you know its working
             else if (_mirrorFlash > 0) _runner.Color = Color.Lerp(PlayerTint, new Color(80, 200, 255), _mirrorFlash / _mirrorTime) * TransitionAlpha;  // laser blue soaked up by the Mirror Helm, fades as the beam lets go
             else _runner.Color = PlayerTint * TransitionAlpha;
-            _runner.Color *= walkIn;
-            if (!_falling && !_swinging && _floor.TileAtLooping(0, FloorScroll, _runner.Position.X, FloorTile) != GapTile) DrawShadow(spriteBatch, walkIn);
+            if (!_falling && !_swinging && _floor.TileAtLooping(0, FloorScroll, _runner.Position.X, FloorTile) != GapTile) DrawShadow(spriteBatch, 1f);
             _skinFx.Draw(spriteBatch, _pixel, TransitionAlpha);  // skin particles behind him, a lil see-through
-            if (MiniGolem.Active) _pet.Draw(spriteBatch, _runner.Bounds.Height, walkIn * TransitionAlpha);
-            _skinFx.DrawBehind(spriteBatch, _runner, walkIn * TransitionAlpha);
-            _runner.Draw(_isGameOver || (_endPhase >= 3 && _runner.AutoWalkTo is float stop && MathF.Abs(stop - _runner.Position.X) <= 3) ? new GameTime() : gameTime, spriteBatch); // zero time after a crash (or standing at the door) freezes his animation
+            if (MiniGolem.Active) _pet.Draw(spriteBatch, _runner.Bounds.Height, TransitionAlpha, _disc);
+            _skinFx.DrawBehind(spriteBatch, _runner, TransitionAlpha);
+            _runner.Draw(_isGameOver ? new GameTime() : gameTime, spriteBatch); // zero time after a crash freezes his animation
             spriteBatch.End();
             spriteBatch.Begin(transformMatrix: shake);
 
@@ -2036,7 +1945,7 @@ namespace Runner_Game.Screens
 
             // Lantern light, a flickering warm halo around the flame (looks really cool in the dark)
             spriteBatch.Begin(blendState: BlendState.Additive, transformMatrix: shake);
-            float flicker = (0.85f + 0.1f * MathF.Sin(_lanternTime * 13) + 0.05f * MathF.Sin(_lanternTime * 29)) * walkIn;
+            float flicker = (0.85f + 0.1f * MathF.Sin(_lanternTime * 13) + 0.05f * MathF.Sin(_lanternTime * 29));
             spriteBatch.Draw(_glowTexture, flame, null, new Color(255, 150, 50) * 0.6f * flicker * TransitionAlpha, 0f, new Vector2(8), 14f, SpriteEffects.None, 0f);
             spriteBatch.Draw(_glowTexture, flame, null, new Color(255, 190, 90) * flicker * TransitionAlpha, 0f, new Vector2(8), 6f, SpriteEffects.None, 0f);
             spriteBatch.Draw(_glowTexture, flame, null, new Color(255, 235, 150) * flicker * TransitionAlpha, 0f, new Vector2(8), 2.5f, SpriteEffects.None, 0f);
@@ -2092,7 +2001,7 @@ namespace Runner_Game.Screens
             {
                 spriteBatch.Begin(blendState: BlendState.Additive, samplerState: SamplerState.PointClamp, transformMatrix: shake);
                 float red = _hurtTime > 0 ? MathF.Min(1, _hurtTime * 1.3f) : 0;
-                _runner.Color = Color.Lerp(new Color(110, 100, 80), new Color(170, 0, 0), red) * walkIn * TransitionAlpha;  // lantern light goes red while hurt
+                _runner.Color = Color.Lerp(new Color(110, 100, 80), new Color(170, 0, 0), red) * TransitionAlpha;  // lantern light goes red while hurt
                 _runner.Draw(new GameTime(), spriteBatch);
                 spriteBatch.End();
             }
@@ -2132,11 +2041,12 @@ namespace Runner_Game.Screens
             {
                 const int barWidth = 270, barHeight = 10, gap = 6;
                 int barX = viewport.Width / 2 - barWidth / 2, barY = 18;
-                int chunk = (barWidth - gap * (CaveZones.Count - 1)) / CaveZones.Count;
-                float depth = (CaveZones.Endless ? _scrollTime % (CaveZones.ZoneLength * CaveZones.Count) : _scrollTime) / CaveZones.ZoneLength;  // endless starts the bar over each loop  // 1.5 = halfway through the 2nd cave
-                for (int z = 0; z < CaveZones.Count; z++)
+                int count = CaveZones.Endless ? CaveZones.Count : 1;  // story: just this cave's bar
+                int chunk = (barWidth - gap * (count - 1)) / count;
+                float depth = CaveZones.Endless ? _scrollTime % (CaveZones.ZoneLength * count) / CaveZones.ZoneLength : _scrollTime / CaveZones.ZoneLength - CaveZones.Story;  // endless starts the bar over each loop
+                for (int z = 0; z < count; z++)
                 {
-                    Hud.Bar(spriteBatch, new Rectangle(barX + z * (chunk + gap), barY, chunk, barHeight), depth - z, CaveZones.BarColors[z], _scrollTime, TransitionAlpha);
+                    Hud.Bar(spriteBatch, new Rectangle(barX + z * (chunk + gap), barY, chunk, barHeight), depth - z, CaveZones.BarColors[CaveZones.Endless ? z : CaveZones.StoryZone], _scrollTime, TransitionAlpha);
                 }
             }
             Hud.PopText(spriteBatch, ScreenManager.BigFont, $"Score: {_score}", new Vector2(25, 20), Color.Yellow, 0.7f * RunStats.ScoreScale, TransitionAlpha);  // small enough that 6 digits stay clear of the bar

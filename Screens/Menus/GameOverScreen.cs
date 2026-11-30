@@ -11,7 +11,7 @@ namespace Runner_Game.Screens
     /// <summary>
     /// What ended the run, picks which pun list the death screen uses
     /// </summary>
-    public enum DeathCause { Rock, Spike, Wall, Laser, Hole, Door, Crystal, Icicle, Vine, Mushroom, Golem }  // Door = made it to the end (not really a death lol)
+    public enum DeathCause { Rock, Spike, Wall, Laser, Hole, Door, Crystal, Icicle, Vine, Mushroom, Golem, Bat, Dragon, Plant }  // Door = made it to the end (not really a death lol)
 
     /// <summary>
     /// The game over screen (a popup over the frozen game)
@@ -248,6 +248,27 @@ namespace Runner_Game.Screens
         };
 
         // Golem punches, stomps and thrown rocks
+        private static readonly string[] BatPuns =
+        {
+            "That bat really swooped you off your feet.",
+            "Bat-tered and bruised.",
+            "Went down without a fight. Bat luck.",
+            "Ice to meet you. Bye.",
+        };
+        private static readonly string[] DragonPuns =
+        {
+            "You got fired.",
+            "Pipe down, it's over.",
+            "Well done. Like, extra well done.",
+            "That was a hot mess.",
+        };
+        private static readonly string[] PlantPuns =
+        {
+            "Leaf it to the professionals.",
+            "You've been weeded out.",
+            "Rooted to the spot.",
+            "Stem-ply outplayed.",
+        };
         private static readonly string[] GolemPuns =
         {
             "Golem-ed over.",
@@ -338,6 +359,9 @@ namespace Runner_Game.Screens
                 DeathCause.Vine => VinePuns,
                 DeathCause.Mushroom => MushroomPuns,
                 DeathCause.Golem => GolemPuns,
+                DeathCause.Bat => BatPuns,
+                DeathCause.Dragon => DragonPuns,
+                DeathCause.Plant => PlantPuns,
                 _ => Puns,
             };
             if (cause != DeathCause.Door && Shop.Equipped(Slot.Weapon) is ItemId weapon && WeaponPuns.TryGetValue(weapon, out var weaponPuns) && RandomHelper.Next(0, 3) == 0) puns = weaponPuns;
@@ -362,7 +386,7 @@ namespace Runner_Game.Screens
             _gearIcon = ScreenManager.Game.Content.Load<Texture2D>("Images/Menu/title_gear");
             _tablet = ScreenManager.Game.Content.Load<Texture2D>("Images/Menu/stat_tablet");
             // Dust Groove while you look over the run
-            Music.Play(ScreenManager.Game.Content.Load<Song>("Audio/Music/dust_groove"), 3.5f, resume: true);  // eases in slow, it's a calm one
+            Music.Play(ScreenManager.Game.Content.Load<Song>("Audio/Music/dust_groove"), 3.5f);  // eases in slow, it's a calm one
         }
 
         // Gems count up from 0 with little ticks
@@ -370,7 +394,7 @@ namespace Runner_Game.Screens
         {
             base.Update(gameTime, otherScreenHasFocus, coveredByOtherScreen);
             // Back from the shop (it stops the music on the way out), start the groove again
-            if (!coveredByOtherScreen && !IsExiting) Music.Play(ScreenManager.Game.Content.Load<Song>("Audio/Music/dust_groove"), 3.5f, resume: true);
+            if (!coveredByOtherScreen && !IsExiting) Music.Play(ScreenManager.Game.Content.Load<Song>("Audio/Music/dust_groove"), 3.5f);
             float dt = (float)gameTime.ElapsedGameTime.TotalSeconds;
             for (int k = 0; k < PopOrder.Length; k++)  // lil blip as each button springs up
             {

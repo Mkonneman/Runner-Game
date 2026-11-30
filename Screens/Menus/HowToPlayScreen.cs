@@ -13,6 +13,7 @@ namespace Runner_Game.Screens
     {
         private Texture2D _pixel;
         private Texture2D _button, _card;
+        private SpriteFont _arial;  // plain Arial for the slide text, easier to read than the pixel font
         private MouseState _lastMouse;
 
         // Pictures pulled straight from the game art
@@ -24,18 +25,18 @@ namespace Runner_Game.Screens
         private static readonly (string Title, string Tag, string[] Lines)[] Slides =
         {
             ("Controls", "Run, jump, smash. Don't stop.", new[] { "{Left} {Right}  move", "{Jump}  jump", "{Smash}  smash what's in front", "{Dash}  use your ability", "", "{Pause}  pause" }),
-            ("Walls", "One touch and the run is over", new[] { "A red [!] flashes on the right", "just before a wall slides in", "", "{Smash} it to rubble", "before you reach it" }),
-            ("Falling Rocks", "Look up!", new[] { "Rocks drop from the ceiling", "and take [25%] of your health", "", "Get under one and {Smash}", "it for bonus points" }),
-            ("Spikes", "Watch your feet", new[] { "Crystal spikes slide along", "the floor and take [50%]", "of your health", "", "{Jump} over them, or smash", "them if you're quick" }),
-            ("The Caves", "Three caves, each one harder", new[] { "[Blue], then [orange],", "then [green]", "", "Grab diamonds along the", "way, they turn into gems", "", "Reach the [door] at the end!" }),
+            ("Walls", "One touch and the run is over", new[] { "A red [!] flashes on the right", "just before a wall slides in", "", "Touching one [kills] you", "", "{Smash} it to rubble", "before you reach it" }),
+            ("Falling Rocks", "Look up!", new[] { "Rocks drop from the ceiling", "and [hurt] if they land on you", "", "Get under one and {Smash}", "it for bonus points" }),
+            ("Spikes", "Watch your feet", new[] { "Crystal spikes slide along", "the floor and [hurt a lot]", "", "{Jump} over them, or smash", "them if you're quick" }),
+            ("The Caves", "Pick where to go on the Map", new[] { "[Blue], [ember], [moss],", "then [the Void]", "", "Each cave ends in a [boss],", "beat it to open the next", "", "Checkpoints you reach can", "be picked on the map too" }),
             ("Cave Tricks", "Every cave has its own", new[] { "[Blue]: icicles drop when", "you run under them", "", "[Orange]: crystals hang from", "the roof, don't jump into them", "", "[Green]: vines grab you,", "mushrooms launch you" }),
             ("Vine Swing", "Some pits are too wide to jump", new[] { "Jump toward the vine and", "press {Jump} again near", "the end to grab it", "", "He lets go on the far side,", "or press {Jump} to jump off early" }),
             ("Combos", "Keep breaking, keep scoring", new[] { "Smash things back to back", "", "Every [4] breaks adds [x0.5]", "to your points, up to [x3]", "", "Getting hit or going [6s]", "without a break resets it" }),
-            ("The Hallway", "No weapons past the door", new[] { "Boulders roll down the", "narrow stone hallway", "", "Hold {Smash} to crouch", "in the dips and let", "them roll over you" }),
-            ("Stone Golem", "The boss of the caves", new[] { "{Smash} him to drain his", "health, but don't run into him", "", "Break his [fists] and the", "[walls] he summons", "", "Jump his [eye laser]", "as it sweeps the floor" }),
+            ("The Hallway", "No weapons in the hallway", new[] { "Boulders roll down the", "narrow stone hallway", "", "Hold {Smash} to crouch", "in the dips and let", "them roll over you" }),
+            ("Stone Golem", "The boss of the Void", new[] { "{Smash} him to drain his", "health, but don't run into him", "", "Break his [fists] and the", "[walls] he summons", "", "Jump his [eye laser]", "as it sweeps the floor" }),
             ("Golem Shields", "Sometimes hits just bounce off", new[] { "When he curls up or his", "crystals glow [blue],", "he can't be hurt", "", "[Blinking marks] on the floor", "show where rocks will land" }),
-            ("Golem Rage", "Half health is where it starts", new[] { "Watch the [mark] on his bar", "", "At half health his stone", "turns [purple], he speeds up", "and throws [3 fists] at once" }),
-            ("The Shop", "Spend your gems", new[] { "Every [10 points] = [1 gem]", "", "Buy and upgrade weapons,", "abilities, armor and skins", "", "Upgrades climb the rarity", "colors, [red] is legendary" }),
+            ("Golem Rage", "He has two health bars", new[] { "Empty his first bar and he", "[roars], healing back to full", "", "Then his stone turns [purple],", "he speeds up and throws", "[3 fists] at once" }),
+            ("The Shop", "Spend your gems", new[] { "Every [10 points] = [1 gem]", "", "Buy and upgrade weapons,", "abilities, augments, health", "", "Upgrades climb the rarity", "colors, [red] is legendary" }),
             ("Gear & Skins", "Dress for the run", new[] { "Equip a weapon, ability,", "armor and skin in [Gear]", "", "Drag an item onto a slot", "to wear it", "", "Every skin has its", "own sparkles" }),
         };
         private int _slide;
@@ -62,6 +63,7 @@ namespace Runner_Game.Screens
             _pixel.SetData(new[] { Color.White });
             var content = ScreenManager.Game.Content;
             _button = content.Load<Texture2D>("Images/Menu/button");  // same stone button as the title
+            _arial = content.Load<SpriteFont>("Fonts/PunFont");
             _card = content.Load<Texture2D>("Images/Shop/item_card");  // crystal card behind the picture, same as the shop
 
             _player = content.Load<Texture2D>(Shop.SkinFolder(Shop.Equipped(Slot.Skin)) + "/run");  // whatever skin you're wearing
@@ -125,8 +127,8 @@ namespace Runner_Game.Screens
             spriteBatch.Draw(_pixel, new Rectangle(0, 0, viewport.Width, viewport.Height), Color.Black * 0.55f * TransitionAlpha);
             Hud.Frame(spriteBatch, Panel, 20, Color.White * TransitionAlpha);
             DrawText(title, new Vector2(427 - ScreenManager.TitleFont.MeasureString(title).X * 0.4f, 32), Color.Yellow, 0.8f, ScreenManager.TitleFont);
-            float tagW = ScreenManager.MenuFont.MeasureString(tag).X * 0.36f;
-            DrawText(tag, new Vector2(427 - tagW / 2, 80), new Color(150, 220, 255), 0.36f);
+            float tagW = _arial.MeasureString(tag).X;
+            DrawText(tag, new Vector2(427 - tagW / 2, 80), new Color(150, 220, 255), 1f, _arial);
             spriteBatch.Draw(_pixel, new Rectangle(190, 106, 474, 1), Color.Cyan * 0.35f * TransitionAlpha);
 
             // Picture on a crystal card on the left, text centered up and down next to it
@@ -268,11 +270,11 @@ namespace Runner_Game.Screens
         // One line of slide text: [gold words] and {Action} button icons inline, shrinks if it's too wide
         private void DrawRich(string line, float x, float y, float maxWidth)
         {
-            var font = ScreenManager.MenuFont;
+            var font = _arial;
             const float KeyH = 20, Pad = 5;
             var parts = System.Text.RegularExpressions.Regex.Split(line, @"(\[[^\]]+\]|\{[^}]+\})");
             float Width(string p, float s) => p.StartsWith('{') ? Hud.KeyWidth(font, KeyFor(p), KeyH) + Pad * 2 : font.MeasureString(p.Trim('[', ']')).X * s;
-            float scale = 0.4f, total = 0;
+            float scale = 1f, total = 0;  // 1:1 so Arial stays crisp under PointClamp
             foreach (var p in parts) total += Width(p, scale);
             if (total > maxWidth) scale *= maxWidth / total;
             float mid = font.MeasureString("A").Y * scale / 2;
@@ -280,7 +282,7 @@ namespace Runner_Game.Screens
             {
                 if (p == "") continue;
                 if (p.StartsWith('{')) Hud.Key(ScreenManager.SpriteBatch, font, KeyFor(p), new Vector2(x + Width(p, scale) / 2, y + mid), TransitionAlpha, KeyH);
-                else DrawText(p.Trim('[', ']'), new Vector2(x, y), p.StartsWith('[') ? Color.Gold : Color.White, scale);
+                else DrawText(p.Trim('[', ']'), new Vector2(x, y), p.StartsWith('[') ? Color.Gold : Color.White, scale, font);
                 x += Width(p, scale);
             }
         }

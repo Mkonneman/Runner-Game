@@ -7,7 +7,9 @@ namespace Runner_Game
     /// <summary>
     /// The 3 gear slots, one item equipped in each
     /// </summary>
-    public enum Slot { Weapon, Ability, Armor, Skin }  // Skin is just looks, picked in the shop (not in Gear)
+    // Skin is just looks, picked in the shop (not in Gear). Armor = augments, there's two spots (Armor2 is the second one).
+    // Health is the shop's max health upgrade, never worn. Pet walks with you (the mini golem, more later)
+    public enum Slot { Weapon, Ability, Armor, Skin, Armor2, Health, Pet }
 
     /// <summary>
     /// Every item in the game (append new ones at the end so old saves still line up!)
@@ -20,7 +22,7 @@ namespace Runner_Game
         Drill,
         SkinExplorer, SkinTraveller, SkinThief, SkinSoldier, SkinNinja, SkinHazmat, SkinSpacesuit,
         SkinGoldenExplorer, SkinRetroExplorer, SkinRoyalTraveller, SkinGlitchThief, SkinFrostSoldier, SkinStoneSoldier, SkinVoidNinja, SkinCrimsonNinja, SkinMagmaHazmat, SkinNegativeSpacesuit,
-        BoomerangFlail, GolemiteCharm
+        BoomerangFlail, GolemiteCharm, HealthUp
     }
 
     /// <summary>
@@ -76,23 +78,26 @@ namespace Runner_Game
 
             // Armor (always on)
             new() { Id = ItemId.HazardHat, Name = "Hazard Hat", Slot = Slot.Armor, Icon = "Images/Items/hazard_hat", Price = 0, UpgradePrice = 30,
-                    Values = new[] { 0.2f, 0.15f, 0.1f }, Show = v => $"Rocks only take {v * 100:0}% health" },
+                    Values = new[] { 0.23f, 0.21f, 0.19f }, Show = v => $"Rocks only take {v * 100:0}% health" },  // normally 25
             new() { Id = ItemId.MinersVest, Name = "Miner's Vest", Slot = Slot.Armor, Icon = "Images/Items/miners_vest", Price = 50, UpgradePrice = 50,
-                    Values = new[] { 1.25f, 1.5f, 1.75f }, Show = v => $"+{(v - 1) * 100:0}% max health" },
+                    Values = new[] { 0.97f, 0.95f, 0.92f }, Show = v => $"Everything hurts {(1 - v) * 100:0}% less" },  // tiny on purpose, max health is its own upgrade now
             new() { Id = ItemId.MirrorHelm, Name = "Mirror Helm", Slot = Slot.Armor, Icon = "Images/Items/mirror_helm", Price = 200, UpgradePrice = 150,
                     Values = new[] { 0.35f, 0.6f, 1f }, Show = v => $"Lasers bounce off you and break stuff ahead, beam lasts {v:0.##}s" + (v >= 1 ? ", hold Left to tilt it up" : "") },
             new() { Id = ItemId.SpringBoots, Name = "Spring Boots", Slot = Slot.Armor, Icon = "Images/Items/spring_boots", Price = 50, UpgradePrice = 40,
                     Values = new[] { 1.15f, 1.3f, 1.45f }, Show = v => $"Hold jump to go {(v - 1) * 100:0}% higher, tap for a hop" },
             new() { Id = ItemId.CrystalPlate, Name = "Crystal Plate", Slot = Slot.Armor, Icon = "Images/Items/crystal_plate", Price = 150, UpgradePrice = 70,
-                    Values = new[] { 0.3f, 0.15f, 0f }, Show = v => v == 0 ? "Spikes do nothing to you" : $"Spikes only take {v * 100:0}% health" },
+                    Values = new[] { 0.45f, 0.4f, 0.35f }, Show = v => $"Spikes only take {v * 100:0}% health" },  // normally 50
             new() { Id = ItemId.HoverBoots, Name = "Hover Boots", Slot = Slot.Armor, Icon = "Images/Items/hover_boots", Price = 60, UpgradePrice = 60,
                     Values = new[] { 0.8f, 1.4f, 2f }, Show = v => $"Float over holes, hold jump in the air to hover for {v:0.#}s" },
             new() { Id = ItemId.LuckyCharm, Name = "Lucky Charm", Slot = Slot.Armor, Icon = "Images/Items/lucky_charm", Price = 50, UpgradePrice = 70,
                     Values = new[] { 1.25f, 1.5f, 2f }, Show = v => $"+{(v - 1) * 100:0}% gems from runs" },
             new() { Id = ItemId.PhoenixHeart, Name = "Phoenix Heart", Slot = Slot.Armor, Icon = "Images/Items/phoenix_heart", Price = 250, UpgradePrice = 250,
                     Values = new[] { 0.25f, 0.5f }, Show = v => $"Come back once per run with {v * 100:0}% health" },
-            new() { Id = ItemId.GolemiteCharm, Name = "Golemite Charm", Slot = Slot.Armor, Icon = "Images/Items/golemite_charm", Price = 180, UpgradePrice = 90,
-                    Values = new[] { 1f, 0.8f, -0.65f }, Show = v => v >= 1 ? "A mini golem walks by your side, smashes rocks and gems, punches the boss" : $"Mini golem hits harder, the boss's hits only do {MathF.Abs(v) * 100:0}% damage{(v < 0 ? ", broken fists fly back at him" : "")}" },
+            new() { Id = ItemId.GolemiteCharm, Name = "Mini Golem", Slot = Slot.Pet, Icon = "Images/Items/mini_golem", Price = 180, UpgradePrice = 90,
+                    Values = new[] { 1f, 0.9f, -0.85f }, Show = v => v >= 1 ? "A mini golem walks by your side, smashes rocks and gems, punches the boss" : $"Mini golem hits harder, the boss's hits only do {MathF.Abs(v) * 100:0}% damage{(v < 0 ? ", broken fists fly back at him" : "")}" },
+            // Max health, its own spot in the shop (not worn, always on)
+            new() { Id = ItemId.HealthUp, Name = "Max Health", Slot = Slot.Health, Icon = "Images/Menu/gear_heart", Price = 100, UpgradePrice = 125,
+                    Values = new[] { 1.25f, 1.5f, 1.75f }, Show = v => $"+{(v - 1) * 100:0}% max health" },
             // Drill is NOT a playable concept yet (fuel + cracking needs more design), hidden from the shop and gear till it's figured out
             // All its code is still in GameplayScreen (UpdateDrill, DrillTarget, DrawDrillCracks), flip InShop back to true to test it
             new() { Id = ItemId.Drill, Name = "Drill", Slot = Slot.Weapon, Icon = "Images/Items/drill", Price = 250, UpgradePrice = 100, InShop = false,
@@ -134,24 +139,18 @@ namespace Runner_Game
         public static int Gems { get => Settings.InfiniteMoney ? 999999 : _gems; private set => _gems = value; }
         public static int RealGems => _gems;  // what actually gets saved
         private static readonly int[] _levels = new int[Items.Length];      // 0 = not owned yet
-        private static readonly ItemId?[] _equipped = { ItemId.Hammer, ItemId.Dash, ItemId.HazardHat, ItemId.SkinExplorer };  // null = empty slot (put away in Gear)
+        private static readonly ItemId?[] _equipped = { ItemId.Hammer, ItemId.Dash, ItemId.HazardHat, ItemId.SkinExplorer, null, null, null };  // null = empty slot (Health is never filled) (put away in Gear)
 
         public static int Level(ItemId id) => Math.Min(_levels[(int)id], Get(id).MaxLevel);  // old saves can be past a max that got shorter
         public static bool Owns(ItemId id) => Level(id) > 0;
         public static bool IsMaxed(ItemId id) => Level(id) >= Get(id).MaxLevel;
-        public static ItemId? Equipped(Slot slot) => _equipped[(int)slot];
-        public static bool IsEquipped(ItemId id) => Equipped(Get(id).Slot) == id;
+        public static ItemId? Equipped(Slot slot) => (int)slot < _equipped.Length ? _equipped[(int)slot] : null;
+        public static bool IsEquipped(ItemId id) => Equipped(Get(id).Slot) == id || Get(id).Slot == Slot.Armor && Equipped(Slot.Armor2) == id;  // augments: either spot
 
-        // Max health for the armor you have on (1 = 100 HP), heavy stuff is tanky, the fancy perks are fragile
-        public static float MaxHealth(ItemId? armor) => armor switch
-        {
-            ItemId.MinersVest => Value(ItemId.MinersVest),
-            ItemId.CrystalPlate => 1.3f,
-            ItemId.MirrorHelm => 1.1f,
-            ItemId.SpringBoots or ItemId.HoverBoots or ItemId.LuckyCharm => 0.9f,
-            ItemId.PhoenixHeart => 0.8f,
-            _ => 1f,  // Hazard Hat or nothing
-        };
+        // Max health (1 = 100 HP), only the shop's health upgrade changes it
+        public static float MaxHealth => Owns(ItemId.HealthUp) ? Value(ItemId.HealthUp) : 1f;
+        // What every hit gets multiplied by: the difficulty, then the Miner's Vest shaves a little off
+        public static float DamageTaken => Settings.DamageScale * (IsEquipped(ItemId.MinersVest) ? Value(ItemId.MinersVest) : 1f);
 
         // The stat at the current level (level 1 if you don't own it, so the shop can preview it)
         public static float Value(ItemId id) => Get(id).Values[Math.Max(0, Level(id) - 1)];
@@ -210,11 +209,19 @@ namespace Runner_Game
         // Achievement rewards hand out items for free
         public static void Give(ItemId id) { if (!Owns(id)) { _levels[(int)id] = 1; SaveSystem.Save(); } }
 
-        public static void Equip(ItemId id)
+        // into = which augment spot (Gear picks it), left out it takes the first empty one
+        public static void Equip(ItemId id, Slot? into = null)
         {
-            if (!Owns(id)) return;
+            if (!Owns(id) || Get(id).Slot == Slot.Health || into == null && IsEquipped(id)) return;
             if (Get(id).Slot == Slot.Skin && id != ItemId.SkinExplorer) Achievements.Unlock("skin");
-            _equipped[(int)Get(id).Slot] = id;
+            var slot = Get(id).Slot;
+            if (slot == Slot.Armor)
+            {
+                slot = into == Slot.Armor2 || into == null && _equipped[(int)Slot.Armor] != null && _equipped[(int)Slot.Armor2] == null ? Slot.Armor2 : Slot.Armor;
+                int other = slot == Slot.Armor ? (int)Slot.Armor2 : (int)Slot.Armor;
+                if (_equipped[other] == id) _equipped[other] = _equipped[(int)slot];  // moved between the two spots, they swap
+            }
+            _equipped[(int)slot] = id;
             SaveSystem.Save();
         }
 
@@ -234,13 +241,19 @@ namespace Runner_Game
                 if (Items[i].StartsOwned) _levels[i] = Math.Max(1, _levels[i]);
             }
 
-            _equipped[0] = ItemId.Hammer; _equipped[1] = ItemId.Dash; _equipped[2] = ItemId.HazardHat; _equipped[3] = ItemId.SkinExplorer;
+            _equipped[0] = ItemId.Hammer; _equipped[1] = ItemId.Dash; _equipped[2] = ItemId.HazardHat; _equipped[3] = ItemId.SkinExplorer; _equipped[4] = null; _equipped[(int)Slot.Pet] = null;
             if (equipped == null) return;
             for (int slot = 0; slot < Math.Min(_equipped.Length, equipped.Length); slot++)
             {
                 if (equipped[slot] == "None") _equipped[slot] = null;
-                else if (Enum.TryParse(equipped[slot], out ItemId id) && Owns(id) && Get(id).InShop && (int)Get(id).Slot == slot) _equipped[slot] = id;
+                else if (Enum.TryParse(equipped[slot], out ItemId id) && Owns(id) && Get(id).InShop)
+                {
+                    var kind = Get(id).Slot;
+                    if ((int)kind == slot || slot == (int)Slot.Armor2 && kind == Slot.Armor) _equipped[slot] = id;
+                    else if (kind == Slot.Pet) _equipped[(int)Slot.Pet] = id;  // old saves wore the mini golem as armor
+                }
             }
+            if (_equipped[4] == _equipped[2]) _equipped[4] = null;  // same augment twice, keep one
         }
 
         /// <summary>

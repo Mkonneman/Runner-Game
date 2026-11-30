@@ -12,15 +12,61 @@ namespace Runner_Game
     /// Attacks: swipes (with a ! warning) when you get close, walks over, jumps at you, fist shot, an eye laser that sweeps in
     /// from the left or right, and two shielded phases (curled armor / crystal glow) where cave rocks rain from the ceiling
     /// </summary>
-    public class Golem
+    public class Golem : IBoss
     {
-        private enum State { Waiting, Idle, Walk, Windup, Swipe, Shoot, Laser, Armor, Glow, Jump, Pound, Walls, Tornado, Spikes, Dying }
+        private enum State { Waiting, Idle, Walk, Windup, Swipe, Shoot, Laser, Armor, Glow, Jump, Pound, Walls, Tornado, Spikes, Roar, Dying }
 
         // Sheet rows
         private const int RowIdle = 0, RowGlow = 1, RowShoot = 2, RowArmor = 3, RowPunch = 4, RowLaser = 5, RowWalk = 6, RowDie = 7;
         private const int Cell = 100;
         public const float Scale = 3.5f;
-        public const int MaxHp = 30;
+        public const int MaxHp = 40, RageHp = 18;  // two bars: 22 for the first phase, 18 once he rages
+        private const float RoarTime = 2.4f;
+        private static readonly float[] RoarStomps = { 0.35f, 1.05f, 1.75f };
+        private static readonly int[] ShieldHp = { 33, 25, 9 };  // bunkers up twice in the first phase, once in the second
+
+        // Each phase has its own full bar, and it fills back up while he roars
+        public float BarFill => _state == State.Roar ? MathHelper.Clamp((_t - 0.3f) / 1.5f, 0, 1)
+            : Hp > RageHp ? (Hp - RageHp) / (float)(MaxHp - RageHp) : Hp / (float)RageHp;
+        private bool Untouchable => Immune || _state == State.Roar;
+
+        // Attack bag: random, but each move gets 2 goes at most until they've all had theirs, and one left out a while is up next
+        private static readonly State[] Moves = { State.Shoot, State.Pound, State.Spikes, State.Jump, State.Laser, State.Walls, State.Tornado };
+        private static readonly int[] MoveWeight = { 3, 2, 2, 4, 2, 2, 2 };
+        private readonly int[] _uses = new int[7], _since = new int[7];
+        private const int MaxUses = 2, Starved = 6;  // picks without a move before it jumps the queue
+        private State PickMove()
+        {
+            if (Array.TrueForAll(_uses, u => u >= MaxUses)) Array.Clear(_uses);
+            int pick = -1;
+            for (int i = 0; i < Moves.Length; i++)
+                if (_uses[i] < MaxUses && _since[i] >= Starved && (pick < 0 || _since[i] > _since[pick])) pick = i;
+            if (pick < 0)
+            {
+                int total = 0;
+                for (int i = 0; i < Moves.Length; i++) if (_uses[i] < MaxUses) total += MoveWeight[i];
+                int r = RandomHelper.Next(0, total - 1);  // Next includes the max
+                for (int i = 0; i < Moves.Length && pick < 0; i++) if (_uses[i] < MaxUses && (r -= MoveWeight[i]) < 0) pick = i;
+            }
+            for (int i = 0; i < Moves.Length; i++) _since[i]++;
+            _uses[pick]++; _since[pick] = 0;
+            return Moves[pick];
+        }
+
+        // Raging, every warning is 0.3s shorter (never under 0.2s). Locked in when a move starts so one mid wind-up doesn't skip its hit
+        private bool _quick;
+        private float Quick(float t) => _quick ? MathF.Max(0.2f, t - 0.3f) : t;
+        private float WallSlam => Quick(0.6f);
+        private float WallWarn => Quick(1.1f);
+        private float TornadoThrow => Quick(0.6f);
+        private float SpikeSlam => Quick(0.45f);
+        private float SpikeWarn => Quick(0.55f);
+        private float WindupTime => Quick(0.6f);
+        private float ThrowAt => Quick(0.95f);   // the rock throw holds its wind-up this long
+        private float BeamWarn => Quick(0.75f);
+        private float LaserCharge => Quick(0.7f);
+        private float SlamAt(int k) => Quick(0.55f) + k * Quick(1.35f);  // ground pound: each slam a good while after the last
+        private int _slams = 1;                  // 1 normally, 2-3 raging
 
         private Texture2D _sheet, _fist;
         private Texture2D _aura, _rageAura;  // outline + soft glow for every frame so he pops off the dark arena
@@ -28,15 +74,15 @@ namespace Runner_Game
         private Texture2D _rageSheet;  // same sheet hue shifted purple
 
         // Rage: at half health his stone goes purple, he picks moves faster and throws 3 fists at once
-        public bool Enraged => _state != State.Waiting && Hp <= MaxHp / 2;
+        public bool Enraged => _state != State.Waiting && Hp <= RageHp;
         private float _rageT;  // seconds since he snapped, fades the purple in
         public Texture2D RockTexture, Pixel;   // set by the arena (the cave's falling rock, and a white pixel)
         public Texture2D WallTexture;          // cave wall, for the wall attack
 
         // Wall attack: he slams and stone walls burst out of the floor, then slide at you (jump them or smash them)
         private readonly List<(float X, int Dir, float Age)> _walls = new();
-        private const float WallH = 480f, WallHalf = 36f, WallRise = 0.35f, WallSlam = 0.6f;  // full height like the cave walls, smash them or get hit
-        private const float WallDelay = 1.2f, WallGap = 1.7f, WallWarn = 1.1f, TeleportScale = 4.5f;  // first wall once he's gone, then one every WallGap
+        private const float WallH = 480f, WallHalf = 36f, WallRise = 0.35f;  // full height like the cave walls, smash them or get hit
+        private const float WallDelay = 1.2f, WallGap = 1.7f, TeleportScale = 4.5f;  // first wall once he's gone, then one every WallGap
         private int _wallFar = 1;  // which edge is far from you (the first one comes from there)
         private int WallDir(int k) => k % 2 == 0 ? _wallFar : -_wallFar;  // alternates edges
         private float WallSpot(int k) => WallDir(k) > 0 ? 30 : 824;          // the edge it comes in from
@@ -48,7 +94,7 @@ namespace Runner_Game
 
         // Tornado move: one spins off his arm and drifts after you, smash it or get knocked
         private readonly List<(Vector2 Pos, float Vx, float Age)> _tornados = new();
-        private const float TornadoLife = 4.5f, TornadoScale = 1.5f, TornadoThrow = 0.6f;
+        private const float TornadoLife = 4.5f, TornadoScale = 1.5f;
         private static BoundingRectangle TornadoBox(Vector2 p) => new(p.X - 25, p.Y - 100, 50, 100);
         private float _windCd;  // a breather between tornado shoves
 
@@ -62,9 +108,9 @@ namespace Runner_Game
         }
 
         private readonly List<(float X, float Age)> _spikeSpots = new();
-        private const float SpikeSlam = 0.45f, SpikeWarn = 0.55f, SpikeScale = 1.6f, SpikeSpeed = 1.8f;  // short warning, the spike snaps up and back down
+        private const float SpikeScale = 1.6f, SpikeSpeed = 1.8f;  // short warning, the spike snaps up and back down
         private BoundingRectangle SpikeBox(float x) => new(x - 26, Floor(x) - 110, 52, 110);
-        private static bool SpikeUp(float age) => age > SpikeWarn + 0.07f && age < SpikeWarn + 0.48f;  // while the rock is out of the floor (sped up sheet)
+        private bool SpikeUp(float age) => age > SpikeWarn + 0.07f && age < SpikeWarn + 0.48f;  // while the rock is out of the floor (sped up sheet)
         private float _touchCd;  // bumping into him hurts, this keeps it from hitting every frame
         private float _touchArm, _armDelay = 0.6f;  // how long he's been able to hurt on touch, and how long that takes to kick in (longer after a jump)
         public SpriteFont Font;                // for the ! warning
@@ -83,6 +129,18 @@ namespace Runner_Game
         private readonly List<(float X, int Dir)> _waves = new();
         private const float WaveSpeed = 380f;
         private float _reflectTimer;
+
+        // His own laser bounced off the Mirror Helm: chips him, or just bonks off the shield while he's bunkered
+        private void Reflect()
+        {
+            Reflected?.Invoke();
+            if (Untouchable) { _bonk = 0.25f; Sfx.Play("shield_bonk"); }
+            else if (Hp > 1) { Hp--; _hitFlash = 0.12f; }
+        }
+
+        // Winding up an attack (the red ! blinks and his body lights up)
+        private bool Telegraphing => _state == State.Windup || (_state == State.Walls && _t < WallSlam) || (_state == State.Spikes && _t < SpikeSlam)
+            || (_state == State.Tornado && !_fired) || (_state == State.Shoot && !_fired) || (_state == State.Laser && !_fired) || (_state == State.Pound && _t < SlamAt(0));
         private readonly List<(Vector2 Pos, float Age, float Spin, Color Color, float Size)> _chunks = new();
         private Texture2D _shard;  // same rock shard the crash particles use  // rock bits kicked up by the shockwaves
         private readonly ShieldField _field = new();  // blue field + specks while he's shielded
@@ -111,12 +169,10 @@ namespace Runner_Game
         private const float RockTime = 3.4f;   // how long the rock rain lasts
 
         // Close enough and he swipes (unless he's busy with another move)
-        private const float SwipeRange = 150f, WindupTime = 0.6f;
+        private const float SwipeRange = 150f;
         private const float LingerTime = 1.2f;  // seconds up close before he bothers swiping
         private float _closeTime;
-        private static readonly float[] SlamTimes = { 0.55f, 1.9f };  // second slam comes a good while after the first
         private int _shields;                   // how many health thresholds he's shielded at so far
-        private const float ThrowAt = 0.95f;   // the rock throw holds its wind-up this long
         private float _push;                    // slide from getting hit
         private float _wanderX = 600;           // spot he strolls to between moves
         private bool _strolling;
@@ -132,11 +188,11 @@ namespace Runner_Game
         // Laser storm (instead of rocks in some shield phases), beams straight down at random spots, they don't chase you
         private bool _storm;
         private readonly List<(float X, float Age)> _beams = new();
-        private const float BeamWarn = 0.75f, BeamOn = 0.3f;
+        private const float BeamOn = 0.3f;
         private Vector2 Hand => Drawn + new Vector2((_faceLeft ? -42 : 42) * Scale, -33 * Scale);  // tip of the stretched arm, pixel (92,37) of the shoot frame
 
         // Eye laser, comes in at an angle out of his one eye and sweeps across the floor
-        private const float LaserCharge = 0.7f, LaserTime = 1.1f, Fx_Fps = 15f;
+        private const float LaserTime = 1.1f, Fx_Fps = 15f;
         private bool LaserOn => _state == State.Laser && _t > LaserCharge && _t < LaserCharge + LaserTime;
         private bool _laserFromRight;
         private float _laserAngle;
@@ -170,6 +226,8 @@ namespace Runner_Game
         private void Go(State s)
         {
             _last = _state; _state = s; _t = 0; _fired = false; _back = 0;
+            _quick = Enraged || Settings.Rocky;  // Rocky: raging speed from the start
+            if (s == State.Pound) _slams = Enraged ? RandomHelper.Next(2, 3) : 1;  // raging he slams 2 or 3 times
             if (s == State.Idle) _wanderX = RandomHelper.NextFloat(140, 760);  // somewhere new to stroll to
             if (s == State.Windup) Sfx.Play("golem_grind", 0.5f);   // stone scraping as the arm goes back
             if (s == State.Walls) Sfx.Play("golem_rise", 0.6f);
@@ -199,7 +257,7 @@ namespace Runner_Game
                 {
                     _returning.RemoveAt(i);
                     if (Dying) continue;
-                    if (Immune) { _bonk = 0.25f; Sfx.Play("shield_bonk"); }
+                    if (Untouchable) { _bonk = 0.25f; Sfx.Play("shield_bonk"); }
                     else if (Hp > 1) { Hp--; _hitFlash = 0.12f; Sfx.Play("golem_hit", 0.6f); }
                     continue;
                 }
@@ -207,7 +265,12 @@ namespace Runner_Game
             }
             if (Enraged)
             {
-                if (_rageT == 0) { Landed?.Invoke(); Sfx.Play("slam", 0.9f, -0.5f); Sfx.Play("golem_roar", 0.8f, 0f); Rumble.Slam(); }  // he snaps, big stomp and a growl
+                if (_rageT == 0)  // he snaps: everything out is gone, big stomp, a roar and his bar fills back up
+                {
+                    Go(State.Roar); _fists.Clear(); _rocks.Clear(); _waves.Clear(); _beams.Clear(); _walls.Clear(); _tornados.Clear(); _spikeSpots.Clear();
+                    _shields = Math.Max(_shields, 2);  // skip a first phase shield he never got to
+                    Landed?.Invoke(); Sfx.Play("slam", 0.9f, -0.5f); Sfx.Play("boss_rage", 0.85f, 0f); Rumble.Slam();
+                }
                 _rageT += dt;
             }
             _floorY = Feet.Y;
@@ -231,19 +294,8 @@ namespace Runner_Game
                     if (_t > MathHelper.Lerp(1.1f, 0.45f, rage) * (Enraged ? 0.75f : 1f))  // even less thinking time when raging
                     {
                         // Shield only when his health drops past 75%, 50% and 25% (once each), otherwise a normal move
-                        bool shieldDue = _shields < 3 && Hp <= MaxHp * (0.75f - 0.25f * _shields);
-                        int roll = RandomHelper.Next(0, 13);
-                        State next = shieldDue ? (RandomHelper.Next(0, 2) == 0 ? State.Armor : State.Glow) : roll switch
-                        {
-                            0 => MathF.Abs(gap) > 220 ? State.Walk : State.Shoot,
-                            1 or 2 => State.Shoot,
-                            3 => State.Pound,
-                            4 => State.Spikes,
-                            >= 5 and <= 9 => State.Jump,  // his favorite, leaps all over the place
-                            11 => State.Walls,
-                            12 => State.Tornado,
-                            _ => State.Laser,
-                        };
+                        bool shieldDue = _shields < ShieldHp.Length && Hp <= ShieldHp[_shields];
+                        State next = shieldDue ? State.Armor : MathF.Abs(gap) > 220 && RandomHelper.Next(0, 12) == 0 ? State.Walk : PickMove();  // a stroll over now and then, outside the bag
                         if (shieldDue) _shields++;
                         Go(next);
                         if (next == State.Armor || next == State.Glow) _storm = RandomHelper.Next(0, 2) == 0;  // a third of the time it's lasers instead of rocks
@@ -288,18 +340,16 @@ namespace Runner_Game
                     if (_t > 1.15f) Go(State.Idle);
                     break;
 
-                case State.Pound:  // raises up, slams both fists, shockwaves run out both ways (twice when he's angry)
-                    // One slam, and below half health a second one well after the first
-                    int slams = rage > 0.5f ? 2 : 1;
-                    for (int k = 0; k < slams; k++)
-                        if (_t - dt < SlamTimes[k] && _t >= SlamTimes[k])
+                case State.Pound:  // raises up, slams both fists, shockwaves run out both ways (2-3 times when he's raging)
+                    for (int k = 0; k < _slams; k++)
+                        if (_t - dt < SlamAt(k) && _t >= SlamAt(k))
                         {
                             Landed?.Invoke();
                             Sfx.Play("slam", 0.7f);
                             _waves.Add((Feet.X - 40, -1)); _waves.Add((Feet.X + 40, 1));
                             IceAt(Feet.X - 40, -1); IceAt(Feet.X + 40, 1);
                         }
-                    if (_t > SlamTimes[slams - 1] + 0.3f) Go(State.Idle);
+                    if (_t > SlamAt(_slams - 1) + 0.3f) Go(State.Idle);
                     break;
 
                 case State.Walls:  // arm up, slam, he blinks out, then 2 (3 raging) walls slide in from the arena edges
@@ -373,10 +423,16 @@ namespace Runner_Game
                         if (along > 0 && off < me.Width / 2 + 8)
                         {
                             if (!Mirror) hurt("laser");
-                            else if ((_reflectTimer -= dt) <= 0) { _reflectTimer = 0.3f; Reflected?.Invoke(); if (Hp > 1) { Hp--; _hitFlash = 0.12f; } }  // bounces back into him
+                            else if ((_reflectTimer -= dt) <= 0) { _reflectTimer = 0.3f; Reflect(); }  // bounces back into him
                         }
                     }
                     if (_t > LaserCharge + LaserTime + 0.2f) Go(State.Idle);
+                    break;
+
+                case State.Roar:  // stomps in place a few times, then it's phase two
+                    foreach (float s in RoarStomps)
+                        if (_t - dt < s && _t >= s) { Landed?.Invoke(); Sfx.Play("slam", 0.7f, -0.3f); Rumble.Slam(); }
+                    if (_t > RoarTime) Go(State.Idle);
                     break;
 
                 case State.Armor:
@@ -393,7 +449,7 @@ namespace Runner_Game
                     {
                         // Every other one lands right where you're standing so you have to keep moving
                         float x = RandomHelper.Next(0, 2) == 0 ? playerX + RandomHelper.NextFloat(-30, 30) : RandomHelper.NextFloat(40, 814);  // a third aimed at you
-                        _rocks.Add(new Rock { Pos = new Vector2(x, -RockSize), Warn = 0.85f, Color = Bolders.RockColors[RandomHelper.Next(0, Bolders.RockColors.Length - 1)], Spin = RandomHelper.NextFloat(0, 6) });
+                        _rocks.Add(new Rock { Pos = new Vector2(x, -RockSize), Warn = Quick(0.85f), Color = Bolders.RockColors[RandomHelper.Next(0, Bolders.RockColors.Length - 1)], Spin = RandomHelper.NextFloat(0, 6) });
                         _rockTimer = MathHelper.Lerp(0.6f, 0.38f, rage);
                     }
                     if (_t > RockTime + 0.8f) Go(State.Idle);
@@ -405,7 +461,7 @@ namespace Runner_Game
             _touchCd -= dt;
             _life += dt;
             _windCd -= dt;
-            bool canTouch = _state != State.Waiting && _state != State.Dying && _state != State.Jump && !Immune && !Hidden;  // the jump has its own landing hit
+            bool canTouch = _state != State.Waiting && _state != State.Dying && _state != State.Jump && !Untouchable && !Hidden;  // the jump has its own landing hit
             if (canTouch) _touchArm += dt;
             else { _touchArm = 0; _armDelay = _state == State.Jump ? 1.5f : 0.6f; }  // a breather to get off him after he lands
             if (_touchArm >= _armDelay && _touchCd <= 0 && Body.CollidesWith(me))
@@ -480,7 +536,7 @@ namespace Runner_Game
                 if (age > BeamWarn && age < BeamWarn + BeamOn && MathF.Abs(playerX - bx) < 8 + me.Width / 2)
                 {
                     if (!Mirror) hurt("laser");
-                    else if ((_reflectTimer -= dt) <= 0) { _reflectTimer = 0.3f; Reflected?.Invoke(); if (Hp > 1) { Hp--; _hitFlash = 0.12f; } }
+                    else if ((_reflectTimer -= dt) <= 0) { _reflectTimer = 0.3f; Reflect(); }
                 }
                 if (age > BeamWarn + BeamOn) _beams.RemoveAt(i);
             }
@@ -540,8 +596,8 @@ namespace Runner_Game
                 if (_rocks[i].Warn <= 0 && In(_rocks[i].Pos, RockSize / 2)) { fistBroken(_rocks[i].Pos); _rocks.RemoveAt(i); }
             Sweep(point, reach, fistBroken, inSwing);
             if (_state == State.Waiting || Dying || Hidden || !In(Body.Center, Body.Radius)) return -1;
-            if (Immune) { _bonk = 0.25f; Sfx.Play("shield_bonk"); return 0; }
-            Hp = Math.Max(0, Hp - damage);
+            if (Untouchable) { _bonk = 0.25f; Sfx.Play("shield_bonk"); return 0; }
+            Hp = Math.Max(Hp > RageHp ? RageHp : 0, Hp - damage);  // the first bar can't spill into the second
             if (_state != State.Jump) _push = MathF.Sign(Body.Center.X - point.X + 0.01f) * 260 * damage;  // shoved away from the hit
             _hitFlash = 0.12f;
             Sfx.Play(Hp == 0 ? "golem_die" : "golem_hit", Hp == 0 ? 0.9f : 0.6f);
@@ -559,7 +615,7 @@ namespace Runner_Game
                 case State.Swipe: row = RowPunch; frame = Math.Min(6, 4 + (int)(_t / 0.07f)); break;
                 case State.Shoot: row = RowShoot; frame = _t < ThrowAt ? Math.Min(2, (int)(_t / 0.08f)) : Math.Min(8, 3 + (int)((_t - ThrowAt) / 0.05f)); break;  // holds the wind-up, then the arm shoots out
                 case State.Laser: row = RowLaser; frame = Math.Min(6, (int)(_t / 0.1f)); break;
-                case State.Pound: { bool slamming = MathF.Abs(_t - SlamTimes[0]) < 0.25f || MathF.Abs(_t - SlamTimes[1]) < 0.25f; float raise = _t < SlamTimes[0] ? _t : _t - SlamTimes[0] - 0.25f; row = RowPunch; frame = slamming ? 6 : Math.Min(3, (int)(raise / 0.1f)); break; }  // arm up, slam, arm up again
+                case State.Pound: { int k = 0; while (k < _slams - 1 && _t > SlamAt(k) + 0.25f) k++; bool slamming = MathF.Abs(_t - SlamAt(k)) < 0.25f; float raise = k == 0 ? _t : _t - SlamAt(k - 1) - 0.25f; row = RowPunch; frame = slamming ? 6 : Math.Min(3, (int)(raise / 0.1f)); break; }  // arm up, slam, arm up again
                 case State.Spikes: row = RowPunch; frame = _t < SpikeSlam ? Math.Min(3, (int)(_t / 0.12f)) : _t < SpikeSlam + 0.25f ? 6 : 3; break;  // arm up, slam
                 case State.Tornado: row = RowPunch; frame = _t < TornadoThrow ? Math.Min(3, (int)(_t / 0.15f)) : Math.Min(6, 4 + (int)((_t - TornadoThrow) / 0.07f)); break;
                 case State.Walls: row = RowPunch; frame = _t < WallSlam ? Math.Min(3, (int)(_t / 0.12f)) : _t < WallSlam + 0.25f ? 6 : 3; break;  // arm up, slam, arm stays up while they come out
@@ -570,6 +626,9 @@ namespace Runner_Game
                 case State.Glow:
                     row = RowGlow;
                     frame = _t < 0.4f ? (int)(_t / 0.1f) : _t < RockTime + 0.4f ? 3 + (int)(_t / 0.12f) % 3 : Math.Min(7, 6 + (int)((_t - RockTime - 0.4f) / 0.15f)); break;
+                case State.Roar:  // veins flare up and flicker hot the whole roar
+                    row = RowGlow;
+                    frame = _t < 0.4f ? (int)(_t / 0.1f) : _t < RoarTime - 0.3f ? 3 + (int)(_t / 0.07f) % 3 : Math.Min(7, 6 + (int)((_t - RoarTime + 0.3f) / 0.15f)); break;
                 case State.Dying:
                     int d = Math.Min(13, (int)(_t / 0.1f));
                     row = RowDie + d / 10; frame = d % 10; break;
@@ -577,19 +636,26 @@ namespace Runner_Game
             }
             float hot = MathHelper.Clamp((_touchArm - _armDelay + 0.4f) / 0.4f, 0, 1);  // goes red as touching him starts to hurt
             var color = _hitFlash > 0 ? new Color(255, 160, 160) : Immune ? VeinLight : Color.Lerp(Color.White, new Color(255, 130, 120), hot * (0.75f + 0.25f * MathF.Sin(_t * 7)));
-            float rageIn = MathHelper.Clamp(_rageT / 0.6f, 0, 1);
+            float rageIn = MathHelper.Clamp(_rageT / 1.2f, 0, 1);  // purple creeps in over the roar
             if (rageIn > 0 && Glow != null)  // purple haze pulsing behind him
                 spriteBatch.Draw(Glow, Body.Center, null, new Color(150, 80, 255) * (0.3f + 0.12f * MathF.Sin(_rageT * 6)) * rageIn * alpha * Seen, 0f, new Vector2(Glow.Width / 2f, Glow.Height / 2f), Body.Radius * 3.2f / Glow.Width, SpriteEffects.None, 0f);
             var source = new Rectangle(frame * Cell, row * Cell, Cell, Cell);
             var flip = _faceLeft ? SpriteEffects.FlipHorizontally : SpriteEffects.None;
             var at = Drawn - new Vector2(0, _state == State.Dying ? (DieBottom[Math.Min(13, (int)(_t / 0.1f))] - 70) * Scale : 0);  // feet stay on the floor while he falls apart
+            if (_state == State.Roar && _t < RoarTime - 0.3f) at.X += MathF.Sin(_t * 70) * 3;  // shaking with rage
             // Aura: soft outline + glow, brighter when his veins light up or he's shielded, fades as he crumbles
-            float lit = Immune ? 1 : row == RowGlow ? GlowFrame[Math.Min(7, frame)] : 0;
-            float aura = MathHelper.Lerp(0.55f, 0.85f, lit) * alpha * Seen * (_state == State.Dying ? MathHelper.Clamp(1 - _t / 1.2f, 0, 1) : 1);
+            float lit = Untouchable ? 1 : row == RowGlow ? GlowFrame[Math.Min(7, frame)] : 0;
+            float weak = 1 - BarFill, sputter = 1 - weak * 0.5f * (0.5f + 0.5f * MathF.Sin(_life * (6 + 14 * weak)));  // power sputters as he loses health
+            float aura = MathHelper.Lerp(0.55f, 0.85f, lit) * sputter * alpha * Seen * (_state == State.Dying ? MathHelper.Clamp(1 - _t / 1.2f, 0, 1) : 1);
             spriteBatch.Draw(_aura, at, source, Vein * aura * (1 - rageIn), 0f, new Vector2(50, 70), Scale, flip, 0f);
             if (rageIn > 0) spriteBatch.Draw(_rageAura, at, source, RageVein * aura * rageIn, 0f, new Vector2(50, 70), Scale, flip, 0f);
             spriteBatch.Draw(_sheet, at, source, color * alpha * Seen * (1 - rageIn), 0f, new Vector2(50, 70), Scale, flip, 0f);
             if (rageIn > 0) spriteBatch.Draw(_rageSheet, at, source, color * alpha * Seen * rageIn, 0f, new Vector2(50, 70), Scale, flip, 0f);
+            if (Telegraphing)  // the whole stone glows in his vein color while he winds up
+            {
+                float charge = (0.25f + 0.15f * MathF.Sin(_t * 20)) * alpha * Seen;
+                spriteBatch.Draw(rageIn > 0.5f ? _rageAura : _aura, at, source, (rageIn > 0.5f ? RageVein : Vein) * charge, 0f, new Vector2(50, 70), Scale, flip, 0f);
+            }
             foreach (var (p, _, age) in _tornados)
                 Fx?.DrawLoop(spriteBatch, SpriteFx.Kind.Tornado, p, TornadoScale, Color.White * alpha * MathHelper.Clamp((TornadoLife - age) * 3, 0, 1), age);  // cross fades to the purple sheet
 
@@ -645,7 +711,7 @@ namespace Runner_Game
                 spriteBatch.Draw(Pixel, new Rectangle((int)(bx - w / 6), 0, (int)(w / 3) + 1, (int)Floor(bx)), Color.White * alpha);
             }
             // Jump: red patch where he'll come down (same reach as the landing hurt), fills in as he drops
-            if (_state == State.Jump && !_fired)
+            if (_state == State.Jump && !_fired && !Settings.Rocky)
             {
                 float fill = MathHelper.Clamp(_t / 0.85f, 0, 1);
                 for (float x = _jumpTo - 140; x < _jumpTo + 140; x += 4)
@@ -654,18 +720,19 @@ namespace Runner_Game
                     spriteBatch.DrawString(Font, "!", new Vector2(_jumpTo - 10, Floor(_jumpTo) - 90), Color.Red * alpha, 0f, Vector2.Zero, 1.4f, SpriteEffects.None, 0f);
             }
             // Pound: ! over his head and the whole floor lights up red before each slam (the shockwaves cover it all)
-            if (_state == State.Pound)
+            if (_state == State.Pound && !Settings.Rocky)
             {
-                float next = _t < SlamTimes[0] ? SlamTimes[0] : SlamTimes[1], until = next - _t;
-                if (until > 0 && until < 0.55f && (Hp < MaxHp / 2 || next == SlamTimes[0]))
+                int n = 0; while (n < _slams - 1 && _t > SlamAt(n)) n++;
+                float until = SlamAt(n) - _t, lead = Quick(0.55f);
+                if (until > 0 && until < lead)
                 {
                     if ((int)(_t * 10) % 2 == 0 && Font != null)
                         spriteBatch.DrawString(Font, "!", Drawn + new Vector2(-12, -62 * Scale), Color.Red * alpha, 0f, Vector2.Zero, 1.6f, SpriteEffects.None, 0f);
                     for (float x = 0; x < 854; x += 4)
-                        spriteBatch.Draw(Pixel, new Rectangle((int)x, (int)Floor(x) - 5, 4, 5), Color.Red * (0.55f - until) * alpha);
+                        spriteBatch.Draw(Pixel, new Rectangle((int)x, (int)Floor(x) - 5, 4, 5), Color.Red * (lead - until) * alpha);
                 }
             }
-            if (_state == State.Shoot && !_fired)
+            if (_state == State.Shoot && !_fired && !Settings.Rocky)
             {
                 var dir = _aim - Hand; float len = dir.Length(); dir /= MathF.Max(1, len);
                 for (float d = 30; d < len; d += 18)
@@ -674,7 +741,7 @@ namespace Runner_Game
             }
 
             // ! warning over his head before a swipe or the wall slam, same blinking red as the wall warning
-            if ((_state == State.Windup || (_state == State.Walls && _t < WallSlam) || (_state == State.Spikes && _t < SpikeSlam) || (_state == State.Tornado && !_fired) || (_state == State.Shoot && !_fired)) && (int)(_t * 10) % 2 == 0 && Font != null)
+            if (Telegraphing && !Settings.Rocky && _state != State.Laser && _state != State.Pound && (int)(_t * 10) % 2 == 0 && Font != null)
                 spriteBatch.DrawString(Font, "!", Drawn + new Vector2(-12, -62 * Scale), Color.Red * alpha, 0f, Vector2.Zero, 1.6f, SpriteEffects.None, 0f);
 
             // Laser: light gathers in his eye, then a straight beam shoots out of it and scorches the floor where it lands
@@ -718,6 +785,7 @@ namespace Runner_Game
             // Spike spots, walls about to come up, tornado path: the same red floor bar + blinking ! as his other attacks
             void Warn(float x, float half, float fill, float blink)
             {
+                if (Settings.Rocky) return;
                 for (float wx = x - half; wx < x + half; wx += 4)
                     spriteBatch.Draw(Pixel, new Rectangle((int)wx, (int)Floor(wx) - 6, 4, 6), Color.Red * (0.25f + 0.45f * fill) * alpha);
                 if ((int)(blink * 10) % 2 == 0 && Font != null)

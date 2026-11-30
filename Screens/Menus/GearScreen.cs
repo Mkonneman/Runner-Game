@@ -9,14 +9,14 @@ using Runner_Game.StateManagement;
 namespace Runner_Game.Screens
 {
     /// <summary>
-    /// Dress up the miner, the player with 3 gear slots next to him and a bag of everything else you own
+    /// Dress up the miner, the player with his gear slots next to him (two small augment spots) and a bag of everything else you own
     /// Mouse drags items in and out, keys / controller pick one up with Enter and put it down with Enter
     /// </summary>
     public class GearScreen : GameScreen
     {
         private Texture2D _pixel;
         private Texture2D _background;  // dark cave gear room, it's a full screen now not a popup
-        private Texture2D _card, _portrait, _heart;  // shop's crystal card for the slots and bag spots
+        private Texture2D _card, _portrait, _heart, _petSheet;  // shop's crystal card for the slots and bag spots
         private Texture2D _button;
         private SpriteFont _backFont;
         private Song _music;
@@ -24,7 +24,12 @@ namespace Runner_Game.Screens
         private Texture2D _player;
         private Texture2D[] _icons;
 
-        private static readonly string[] SlotNames = { "Weapon", "Ability", "Armor", "Skin" };
+        // The spots down the column in order, the two augment spots sit side by side
+        private static readonly Slot[] Spots = { Slot.Weapon, Slot.Ability, Slot.Armor, Slot.Armor2, Slot.Skin, Slot.Pet };
+        private static string SlotName(Slot s) => s switch { Slot.Weapon => "Weapon", Slot.Ability => "Ability", Slot.Skin => "Skin", Slot.Pet => "Pet", _ => "Augment" };
+        private static bool Fits(ItemId id, int spot) => Shop.Get(id).Slot == Spots[spot] || Shop.Get(id).Slot == Slot.Armor && Spots[spot] == Slot.Armor2;
+        private static int SpotWith(ItemId id) => Array.FindIndex(Spots, s => Shop.Equipped(s) == id);  // -1 = in the bag
+        private static int SpotFor(ItemId id) => Shop.Get(id).Slot != Slot.Armor ? Array.IndexOf(Spots, Shop.Get(id).Slot) : Shop.Equipped(Slot.Armor) != null && Shop.Equipped(Slot.Armor2) == null ? 3 : 2;
         private static readonly Color PlayerTint = new Color(185, 205, 255);  // same blue as in the cave
 
         // Layout like an RPG inventory: miner in his cave nook with HP under him, the 4 gear slots in a column, the bag grid on the right, details under it
@@ -33,10 +38,12 @@ namespace Runner_Game.Screens
         private const int BagRows = 4;  // 28 spots
         private static readonly Rectangle Panel = new Rectangle(36, 34, 782, 418);  // roomy enough that nothing touches the crystal frame
         private static readonly Rectangle Portrait = new Rectangle(86, 78, 172, 131);
+        private static readonly Rectangle PetBox = new Rectangle(Portrait.Center.X - 62, 252, 124, 94);  // smaller nook under the HP for your pet
         private static readonly Rectangle BagArea = new Rectangle(380, 80, BagColumns * Cell, BagRows * Cell);
         private static readonly Rectangle InfoBox = new Rectangle(380, 316, 388, 100);
         private static readonly Rectangle BackButton = new Rectangle(97, 360, 150, 40);
-        private static Rectangle SlotRectangle(int slot) => new Rectangle(287, 80 + slot * 82, 52, 52);  // stacked, name under each
+        private static Rectangle SlotRectangle(int spot) => spot is 2 or 3 ? new Rectangle(271 + (spot - 2) * 42, 221, 38, 38)  // augments: two smaller ones side by side
+            : new Rectangle(287, 74 + (spot < 2 ? spot : spot - 1) * 70, 52, 52);  // stacked, name under each (weapon, ability, augments, skin, pet)
         private Rectangle BagRectangle(int i) => new Rectangle(BagArea.X + i % BagColumns * Cell, BagArea.Y + (i / BagColumns - _bagScroll) * Cell, Cell - 4, Cell - 4);
         private bool BagShowing(int i) => i / BagColumns >= _bagScroll && i / BagColumns < _bagScroll + BagRows;
         private int _bagScroll;  // first bag row showing, the bag scrolls once there's more than fits
@@ -61,7 +68,7 @@ namespace Runner_Game.Screens
         }
 
         // Everything you own that isn't on you right now (hidden items stay out)
-        private static Item[] Bag() => Shop.Items.Where(i => Shop.Owns(i.Id) && i.InShop && !Shop.IsEquipped(i.Id) && i.Id != ItemId.SkinExplorer).ToArray();  // default skin is just an empty skin slot
+        private static Item[] Bag() => Shop.Items.Where(i => Shop.Owns(i.Id) && i.InShop && !Shop.IsEquipped(i.Id) && i.Id != ItemId.SkinExplorer && i.Slot != Slot.Health).ToArray();  // default skin is just an empty skin slot
 
         public override void Activate()
         {
@@ -76,6 +83,7 @@ namespace Runner_Game.Screens
             _card = content.Load<Texture2D>("Images/Shop/item_card");
             _portrait = content.Load<Texture2D>("Images/Menu/gear_portrait");
             _heart = content.Load<Texture2D>("Images/Menu/gear_heart");
+            _petSheet = content.Load<Texture2D>("Images/Boss/golem_pet");
             _player = content.Load<Texture2D>("Images/Gameplay/player_run");
             _icons = Array.ConvertAll(Shop.Items, item => content.Load<Texture2D>(item.Icon));
             _lastMouse = VirtualMouse.GetState();
@@ -85,24 +93,24 @@ namespace Runner_Game.Screens
         {
             base.Update(gameTime, otherScreenHasFocus, coveredByOtherScreen);
             _messageTime -= (float)gameTime.ElapsedGameTime.TotalSeconds;
-            if (!IsExiting) Music.Play(_music, 3.5f, resume: true);  // the screen underneath brings its own song back when we leave
+            if (!IsExiting) Music.Play(_music, 3.5f);  // the screen underneath brings its own song back when we leave
         }
 
-        // Puts an item into a slot (only its own slot), says why if it can't
-        private bool PutIn(ItemId id, int slot)
+        // Puts an item into a spot (only its own kind), says why if it can't
+        private bool PutIn(ItemId id, int spot)
         {
             var item = Shop.Get(id);
-            if ((int)item.Slot != slot) { Say($"{item.Name} goes in the {SlotNames[(int)item.Slot]} slot"); Sfx.UiBack(); return false; }
-            Shop.Equip(id);
+            if (!Fits(id, spot)) { Say($"{item.Name} goes in the {SlotName(item.Slot)} slot"); Sfx.UiBack(); return false; }
+            Shop.Equip(id, Spots[spot]);
             Sfx.UiPick();
             Say($"Equipped {item.Name}");
             return true;
         }
 
-        private void TakeOff(int slot)
+        private void TakeOff(int spot)
         {
-            if (Shop.Equipped((Slot)slot) is not ItemId id) return;
-            Shop.Unequip((Slot)slot);
+            if (spot < 0 || Shop.Equipped(Spots[spot]) is not ItemId id) return;
+            Shop.Unequip(Spots[spot]);
             Sfx.UiBack();
             Say($"Put away {Shop.Get(id).Name}");
         }
@@ -132,11 +140,11 @@ namespace Runner_Game.Screens
             {
                 if (_area == 0) _index = Math.Max(0, _index - 1);
                 else if (_area == 1 && _index >= BagColumns) _index -= BagColumns;
-                else if (_area == 2) { _area = 0; _index = SlotNames.Length - 1; }
+                else if (_area == 2) { _area = 0; _index = Spots.Length - 1; }
             }
             if (input.IsNewKeyPress(Keys.Down))
             {
-                if (_area == 0) { if (_index < SlotNames.Length - 1) _index++; else _area = 2; }
+                if (_area == 0) { if (_index < Spots.Length - 1) _index++; else _area = 2; }
                 else if (_area == 1) { if (_index + BagColumns < Math.Max(1, bag.Length)) _index += BagColumns; else _area = 2; }
             }
             if (input.IsNewKeyPress(Keys.Right))
@@ -146,12 +154,12 @@ namespace Runner_Game.Screens
             }
             if (input.IsNewKeyPress(Keys.Left))
             {
-                if (_area == 1) { if (_index % BagColumns == 0) { _area = 0; _index = Math.Clamp(_index / BagColumns - _bagScroll, 0, SlotNames.Length - 1); } else _index--; }
+                if (_area == 1) { if (_index % BagColumns == 0) { _area = 0; _index = Math.Clamp(_index / BagColumns - _bagScroll, 0, Spots.Length - 1); } else _index--; }
             }
             if (_area == 1) _index = Math.Clamp(_index, 0, Math.Max(0, bag.Length - 1));
 
             // What's under the cursor gets talked about in the info box
-            ItemId? focused = _area == 0 ? Shop.Equipped((Slot)_index) : _area == 1 && _index < bag.Length ? bag[_index].Id : null;
+            ItemId? focused = _area == 0 ? Shop.Equipped(Spots[_index]) : _area == 1 && _index < bag.Length ? bag[_index].Id : null;
             if (focused != null && _held == null) _selected = focused;
 
             if (!input.IsNewKeyPress(Keys.Enter)) return;
@@ -161,7 +169,7 @@ namespace Runner_Game.Screens
             {
                 // Put it down, into a slot or back in the bag
                 if (_area == 0) { if (PutIn(held, _index)) _held = null; }
-                else { TakeOff((int)Shop.Get(held).Slot); _held = null; }
+                else { TakeOff(SpotWith(held)); _held = null; }
             }
             else if (focused is ItemId pick)
             {
@@ -169,7 +177,7 @@ namespace Runner_Game.Screens
                 _selected = pick;
                 Sfx.UiPick();
                 // Jump straight to its slot from the bag so it's one more Enter to equip
-                if (_area == 1) { _area = 0; _index = (int)Shop.Get(pick).Slot; }
+                if (_area == 1) { _area = 0; _index = SpotFor(pick); }
                 else { _area = 1; _index = 0; }
             }
         }
@@ -190,7 +198,7 @@ namespace Runner_Game.Screens
             _bagScroll = Math.Clamp(_bagScroll, 0, Math.Max(0, bagRows - BagRows));  // also pulls it back when the bag shrinks
             _hover = null;
             int overSlot = -1;
-            for (int s = 0; s < SlotNames.Length; s++) if (SlotRectangle(s).Contains(position)) { overSlot = s; _hover = Shop.Equipped((Slot)s); }
+            for (int s = 0; s < Spots.Length; s++) if (SlotRectangle(s).Contains(position)) { overSlot = s; _hover = Shop.Equipped(Spots[s]); }
             for (int i = 0; i < bag.Length; i++) if (BagShowing(i) && BagRectangle(i).Contains(position)) _hover = bag[i].Id;
 
             if (pressed)
@@ -213,9 +221,9 @@ namespace Runner_Game.Screens
                 if (_dragMoved)
                 {
                     if (overSlot >= 0) PutIn(dropped, overSlot);
-                    else if (fromSlot && !SlotRectangle((int)Shop.Get(dropped).Slot).Contains(position)) TakeOff((int)Shop.Get(dropped).Slot);  // dragged off = put away
+                    else if (fromSlot && !SlotRectangle(SpotWith(dropped)).Contains(position)) TakeOff(SpotWith(dropped));  // dragged off = put away
                 }
-                else if (!fromSlot) PutIn(dropped, (int)Shop.Get(dropped).Slot);  // just a click on a bag item equips it
+                else if (!fromSlot) PutIn(dropped, SpotFor(dropped));  // just a click on a bag item equips it
                 _dragging = null;
             }
         }
@@ -249,27 +257,37 @@ namespace Runner_Game.Screens
             int frame = (int)(gameTime.TotalGameTime.TotalSeconds * 8) % (_player.Width / 56);
             spriteBatch.Draw(_player, new Rectangle(Portrait.Center.X - 70, Portrait.Bottom - 12 - 92, 140, 92), new Rectangle(frame * 56, 0, 56, 37), PlayerTint * a);
 
-            // Health from the armor you have on, same math as the run
-            float maxHealth = Shop.MaxHealth(Shop.Equipped(Slot.Armor));
+            // Max health from the shop's health upgrade, same as the run
+            float maxHealth = Shop.MaxHealth;
             float beat = (float)gameTime.TotalGameTime.TotalSeconds % 2.2f;  // two quick thumps then a rest
             static float Thump(float t, float at) => t >= at && t < at + 0.16f ? MathF.Sin(MathHelper.Pi * (t - at) / 0.16f) : 0f;
             float pump = 22 * (1 + 0.22f * Thump(beat, 0f) + 0.15f * Thump(beat, 0.24f));
-            spriteBatch.Draw(_heart, new Vector2(Portrait.X + 15, Portrait.Bottom + 25), null, Color.White * a, 0f, new Vector2(_heart.Width / 2f, _heart.Height / 2f), pump / _heart.Width, SpriteEffects.None, 0f);
-            DrawText($"HP  {maxHealth * 100:0}", new Vector2(Portrait.X + 36, Portrait.Bottom + 14), Color.White, 0.42f, ScreenManager.NumberFont);
+            string hp = $"HP  {maxHealth * 100:0}";
+            float hpLeft = Portrait.Center.X - (32 + ScreenManager.NumberFont.MeasureString(hp).X * 0.42f) / 2;  // heart + gap + text, centered under him
+            spriteBatch.Draw(_heart, new Vector2(hpLeft + 11, Portrait.Bottom + 25), null, Color.White * a, 0f, new Vector2(_heart.Width / 2f, _heart.Height / 2f), pump / _heart.Width, SpriteEffects.None, 0f);
+            DrawText(hp, new Vector2(hpLeft + 32, Portrait.Bottom + 14), Color.White, 0.42f, ScreenManager.NumberFont);
+
+            // Pet nook: same cave art, your pet idling in it (empty with a note if you don't have one on)
+            spriteBatch.Draw(_portrait, PetBox, Color.White * a);
+            if (MiniGolem.Active)
+                spriteBatch.Draw(_petSheet, new Vector2(PetBox.Center.X, PetBox.Bottom - 10), new Rectangle((int)(gameTime.TotalGameTime.TotalSeconds / 0.15f) % 4 * 100, 0, 100, 100), Color.White * a, 0f, new Vector2(50, 70), 1.2f, SpriteEffects.None, 0f);
+            else DrawText("No pet", new Vector2(PetBox.Center.X - ScreenManager.NumberFont.MeasureString("No pet").X * 0.18f, PetBox.Center.Y - 6), Color.Gray, 0.36f, ScreenManager.NumberFont);
 
             // Slots with their names under them, glow green when what you're carrying fits
             var carrying = _dragging ?? _held;
-            for (int s = 0; s < SlotNames.Length; s++)
+            for (int s = 0; s < Spots.Length; s++)
             {
                 var rect = SlotRectangle(s);
                 bool focus = _area == 0 && _index == s;
-                bool fits = carrying is ItemId c && (int)Shop.Get(c).Slot == s;
+                bool fits = carrying is ItemId c && Fits(c, s);
                 MenuButton.Draw(spriteBatch, _card, rect, (fits ? new Color(140, 255, 160) : focus ? Color.Yellow : Color.White) * a, true, focus);
-                float nameScale = Fit(SlotNames[s], 0.3f, 80);
-                DrawText(SlotNames[s], new Vector2(rect.Center.X - _backFont.MeasureString(SlotNames[s]).X * nameScale / 2, rect.Bottom + 2), focus ? Color.Yellow : Color.LightGray, nameScale);
-                if (Shop.Equipped((Slot)s) is ItemId on && on != _dragging)
+                string name = s == 2 ? "Augments" : SlotName(Spots[s]);  // one name under both augment spots
+                float nameScale = Fit(name, 0.3f, 80), nameX = s == 2 ? (rect.Left + SlotRectangle(3).Right) / 2f : rect.Center.X;
+                if (s != 3) DrawText(name, new Vector2(nameX - _backFont.MeasureString(name).X * nameScale / 2, rect.Bottom + 2), focus || _area == 0 && _index == 3 && s == 2 ? Color.Yellow : Color.LightGray, nameScale);
+                if (Shop.Equipped(Spots[s]) is ItemId on && on != _dragging)
                 {
-                    var iconArea = new Rectangle(rect.X + 9, rect.Y + 9, 34, 34);  // inside the socket's rim
+                    int rim = rect.Width * 9 / 52;
+                    var iconArea = new Rectangle(rect.X + rim, rect.Y + rim, rect.Width - rim * 2, rect.Height - rim * 2);  // inside the socket's rim
                     Rarity.DrawGlow(spriteBatch, MenuButton.Inside(iconArea), Rarity.Of(on), a);
                     spriteBatch.Draw(_icons[(int)on], MenuButton.Inside(iconArea), (on == _held ? Color.White * 0.4f : Color.White) * a);
                     Rarity.DrawSparks(spriteBatch, MenuButton.Inside(iconArea), Rarity.Of(on), a);
@@ -316,7 +334,7 @@ namespace Runner_Game.Screens
                     spriteBatch.Draw(_pixel, at, null, Color.Black * a, MathHelper.PiOver4, new Vector2(0.5f), gemSize + 4, SpriteEffects.None, 0f);
                     spriteBatch.Draw(_pixel, at, null, (l < level ? color : l == level ? color * 0.45f : new Color(60, 60, 70)) * a, MathHelper.PiOver4, new Vector2(0.5f), gemSize, SpriteEffects.None, 0f);
                 }
-                DrawText($"Type: {SlotNames[(int)item.Slot]}", new Vector2(InfoBox.X, InfoBox.Y + 26), Color.Gray, 0.32f);
+                DrawText($"Type: {SlotName(item.Slot)}", new Vector2(InfoBox.X, InfoBox.Y + 26), Color.Gray, 0.32f);
                 const float InfoScale = 0.32f;
                 float infoY = InfoBox.Y + 46, lineH = font.LineSpacing * InfoScale;
                 foreach (var l in Hud.Wrap(font, item.Show(Shop.Value(sel)), InfoScale, InfoBox.Width)) { DrawText(l, new Vector2(InfoBox.X, infoY), Color.White, InfoScale); infoY += lineH; }
@@ -340,8 +358,8 @@ namespace Runner_Game.Screens
                 spriteBatch.Draw(_icons[(int)drag], dragArea, Color.White * a);
             }
             // Controller: RT badge over the picked item, holding RT pops up its overview like a mouse hover
-            ItemId? padPick = _area == 0 && _index < SlotNames.Length ? Shop.Equipped((Slot)_index) : _area == 1 && _index < bag.Length ? bag[_index].Id : null;
-            var pickRect = _area == 0 ? SlotRectangle(Math.Min(_index, SlotNames.Length - 1)) : BagRectangle(Math.Min(_index, Math.Max(0, bag.Length - 1)));
+            ItemId? padPick = _area == 0 && _index < Spots.Length ? Shop.Equipped(Spots[_index]) : _area == 1 && _index < bag.Length ? bag[_index].Id : null;
+            var pickRect = _area == 0 ? SlotRectangle(Math.Min(_index, Spots.Length - 1)) : BagRectangle(Math.Min(_index, Math.Max(0, bag.Length - 1)));
             if (Controls.UsingPad && _dragging == null && padPick != null)
             {
                 Hud.PadHint(spriteBatch, font, "RT", new Vector2(pickRect.Right - 4, pickRect.Y + 2), a);

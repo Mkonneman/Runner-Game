@@ -25,12 +25,26 @@ namespace Runner_Game
         // The golem's lair when the hallway starts, black like him with a cyan edge
         public static void ShowLair() { _text = "Golem's Lair"; _textColor = new Color(28, 28, 36); _edge = Golem.Vein; _t = 0; }
 
+        // Any text in a color (boss names, checkpoints)
+        // after = wait for the one showing now to finish first
+        public static void Show(string text, Color color, Color edge, bool after = false)
+        {
+            if (after && _text != null && _t < Total) { _queued = (text, color, edge); return; }
+            _text = text; _textColor = color; _edge = edge; _t = 0;
+        }
+        private static (string, Color, Color)? _queued;
+        private static float Total => DropTime + HoldTime + FadeTime;
+
         // A cave's sign, its name in its color
         public static void ShowCave(int zone, float delay = 0)
         {
             _text = CaveZones.Names[zone]; _textColor = CaveZones.BarColors[zone]; _edge = Color.Black; _t = -delay;  // negative time = still waiting to drop
         }
-        public static void Update(float dt) => _t += dt;
+        public static void Update(float dt)
+        {
+            _t += dt;
+            if (_t > Total && _queued is var (text, color, edge)) { _queued = null; Show(text, color, edge); }
+        }
 
         public static void Draw(SpriteBatch spriteBatch, float alpha)
         {

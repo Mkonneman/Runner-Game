@@ -28,9 +28,13 @@ namespace Runner_Game
         public bool InfiniteMoney { get; set; }
         public bool AirHover { get; set; }
         public bool EquipPrompt { get; set; } = true;
+        public int Difficulty { get; set; } = 1;  // Normal
         public string[] KeyBindings { get; set; }
         public int WallDeaths { get; set; }       // for the "Wall: N, You: 0" pun
-        public int Checkpoint { get; set; }       // last flag passed, Play Again starts there
+        public int Checkpoint { get; set; }       // checkpoint in the picked cave Play starts from
+        public int Story { get; set; }            // cave picked on the map
+        public int[] Reached { get; set; }        // furthest checkpoint reached per cave
+        public bool[] Beaten { get; set; }        // bosses beaten
         public string[] Achievements { get; set; }
         public Dictionary<string, int> Stats { get; set; }       // furthest cave reached (0 blue, 1 orange, 2 green)
     }
@@ -66,8 +70,12 @@ namespace Runner_Game
                 InfiniteMoney = Settings.InfiniteMoney,
                 AirHover = Settings.AirHover,
                 EquipPrompt = Settings.EquipPrompt,
+                Difficulty = (int)Settings.Level,
                 KeyBindings = Controls.Save(),
                 Checkpoint = CaveZones.Checkpoint,
+                Story = CaveZones.Story,
+                Reached = CaveZones.Reached,
+                Beaten = CaveZones.Beaten,
                 WallDeaths = Screens.GameOverScreen.WallDeaths,
                 Achievements = Runner_Game.Achievements.SaveUnlocked(),
                 Stats = Runner_Game.Achievements.SaveStats(),
@@ -108,8 +116,13 @@ namespace Runner_Game
                 Settings.InfiniteMoney = data.InfiniteMoney;
                 Settings.AirHover = data.AirHover;
                 Settings.EquipPrompt = data.EquipPrompt;
+                Settings.Level = (Settings.Difficulty)Math.Clamp(data.Difficulty, 0, 3);
                 Controls.Load(data.KeyBindings);
-                CaveZones.Checkpoint = Math.Clamp(data.Checkpoint, 0, CaveZones.Count - 1);
+                if (data.Reached?.Length == CaveZones.Caves) CaveZones.Reached = data.Reached;
+                if (data.Beaten?.Length == CaveZones.Caves) CaveZones.Beaten = data.Beaten;
+                CaveZones.Story = Math.Clamp(data.Story, 0, CaveZones.Caves - 1);
+                if (!CaveZones.Unlocked(CaveZones.Story)) CaveZones.Story = 0;
+                CaveZones.Checkpoint = Math.Clamp(data.Checkpoint, 0, CaveZones.Reached[CaveZones.Story]);  // old saves' cave flags just go back to the start
                 Screens.GameOverScreen.WallDeaths = Math.Max(0, data.WallDeaths);
                 Runner_Game.Achievements.Load(data.Achievements, data.Stats);
             }
@@ -122,7 +135,8 @@ namespace Runner_Game
         public static void ResetPlayerData()
         {
             Shop.Load(0, null, null);
-            CaveZones.Checkpoint = 0;
+            CaveZones.Checkpoint = 0; CaveZones.Story = 0;
+            CaveZones.Reached = new int[CaveZones.Caves]; CaveZones.Beaten = new bool[CaveZones.Caves];
             Screens.GameOverScreen.WallDeaths = 0;
             RunStats.Best = RunStats.SeedScore;  // back to the dev's run to beat
             RunStats.TopScores = new[] { RunStats.SeedScore }; RunStats.TopMeters = new[] { RunStats.SeedMeters };
