@@ -31,7 +31,7 @@ namespace Runner_Game
     /// </summary>
     public abstract class ShapeBoss : IBoss
     {
-        public const float Floor = 452f;                         // arena floor top on screen
+        public static float Floor = 452f;                        // arena floor top on screen (the arena sets it, the bat's sits higher)
         protected const float Left = 30f, Right = 824f, Ceiling = 40f;
         protected abstract int MaxHp { get; }
         public abstract Color Color { get; }                     // his main color (bar head, sparks)
@@ -98,6 +98,9 @@ namespace Runner_Game
             DrawBoss(spriteBatch, alpha, fade);
         }
         protected abstract void DrawBoss(SpriteBatch sb, float alpha, float fade);
+
+        // Little picture of him for the end of the health bar, false = none (the arena draws a dot)
+        public virtual bool DrawIcon(SpriteBatch sb, Vector2 at, float alpha) => false;
 
         // ---- placeholder shapes
         protected Color Flash(Color c) => HitFlash > 0 ? new Color(255, 150, 150) : Bonk > 0 ? Color.White : Enraged ? Color.Lerp(c, Color.Red, 0.25f + 0.1f * MathF.Sin(Life * 8)) : c;

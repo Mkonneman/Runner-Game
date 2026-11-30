@@ -199,7 +199,11 @@ namespace Runner_Game.Screens
             int zone = sc == CaveZones.VoidCave ? CaveZones.VoidZone : sc;
             string name = CaveZones.Names[zone] + (ss > 0 ? "  -  " + CaveZones.Stops[sc][ss] : "");
             float nameScale = MathF.Min(0.6f, 520 / font.MeasureString(name).X);
-            Text(name, new Vector2(830 - font.MeasureString(name).X * nameScale, 18), CaveZones.BarColors[zone], nameScale);
+            var nameSize = font.MeasureString(name) * nameScale;
+            var glowColor = CaveZones.BarColors[zone];
+            glowColor.A = 0;  // added light
+            sb.Draw(_glow, new Vector2(830 - nameSize.X / 2, 18 + nameSize.Y / 2), null, glowColor * (0.45f + 0.1f * MathF.Sin(_time * 2)) * a, 0f, new Vector2(8), new Vector2(nameSize.X / 11, nameSize.Y / 8), SpriteEffects.None, 0f);  // soft glow behind the title
+            Text(name, new Vector2(830 - nameSize.X, 18), CaveZones.BarColors[zone], nameScale);
             if (!CaveZones.Unlocked(sc)) Centered($"Beat the {CaveZones.Bosses[sc - 1]} to open this", 458, Color.LightGray, 0.3f);
             else if (!Open(sc, ss)) Centered("Reach this checkpoint first", 458, Color.LightGray, 0.3f);
             else

@@ -20,7 +20,7 @@ namespace Runner_Game
         private int _dives;                    // raging it swoops twice in a row
 
         // Ice spike pits in the floor (screen x, width), land in one and it hurts and pops you out
-        public static readonly (float X, float W)[] Pits = { (192, 64), (608, 64) };  // 2 floor tiles each, on the tile grid (the arena's scroll is a multiple of 32)
+        public static readonly (float X, float W)[] Pits = { (128, 64), (672, 64) };  // 2 floor tiles each, on the tile grid (the arena's scroll is a multiple of 32), long middle, short ledges
         public static bool InPit(float x) => Array.Exists(Pits, p => x >= p.X && x < p.X + p.W);
         private readonly List<Vector2> _icicles = new();
         private readonly List<float> _icicleVy = new();
@@ -45,7 +45,7 @@ namespace Runner_Game
                     if (T > _flyFor) { Go(State.Warn); _dives = Enraged ? 2 : 1; }
                     break;
                 case State.Warn:  // stops dead with a ! and shivers
-                    if (T > 0.6f / Pace) { Go(State.Dive); _from = Pos; _to = new Vector2(MathHelper.Clamp(px, 80, 774), 400); _out = new Vector2(_to.X + (_to.X > Pos.X ? 260 : -260), 380); }
+                    if (T > 0.6f / Pace) { Go(State.Dive); _from = Pos; _to = new Vector2(MathHelper.Clamp(px, 80, 774), Floor - 52); _out = new Vector2(_to.X + (_to.X > Pos.X ? 260 : -260), Floor - 72); }
                     break;
                 case State.Dive:  // curve down to you, skims the floor, then levels out on the far side
                 {
@@ -58,7 +58,7 @@ namespace Runner_Game
                     break;
                 }
                 case State.Rest:  // wings droop, hangs low and open
-                    Pos.Y = 395 + 6 * MathF.Sin(Life * 4);
+                    Pos.Y = Floor - 57 + 6 * MathF.Sin(Life * 4);
                     if (T > (Enraged ? 1.1f : 1.6f)) { if (--_dives > 0) Go(State.Warn); else Go(State.Climb); }
                     break;
                 case State.Climb:
@@ -93,7 +93,7 @@ namespace Runner_Game
             // Pits: the floor's gap tiles (drawn by the arena) with the cave pit ice packed in tight
             foreach (var (x, w) in Pits)
             {
-                for (float s = x + 11; s < x + w; s += 21) Fx?.DrawLoop(sb, SpriteFx.Kind.PitIce, new Vector2(s, Floor + 32), 0.9f, new Color(140, 195, 255) * alpha, Life * 0.6f + s * 0.0116f);
+                for (float s = x + 20; s <= x + w - 20; s += 12) Fx?.DrawLoop(sb, SpriteFx.Kind.PitIce, new Vector2(s, Floor + 28), 0.7f, new Color(140, 195, 255) * alpha, Life * 0.6f + s * 0.0116f);  // small enough to stay inside the gap
             }
             foreach (var ice in _icicles)
             {
@@ -119,6 +119,25 @@ namespace Runner_Game
             Box(sb, at.X + 5, at.Y - 8, 7, 7, (Enraged ? Color.Red : Color.White) * alpha * fade);
             Spike(sb, at.X - 6, at.Y + 10, 5, -8, Color.White * alpha * fade); Spike(sb, at.X + 6, at.Y + 10, 5, -8, Color.White * alpha * fade);  // fangs
             if (_state == State.Warn) Warn(sb, at - new Vector2(0, Radius + 34), alpha);
+        }
+
+        // Mini bat on the end of the health bar, dark outline, flashes when hit like the golem's head
+        public override bool DrawIcon(SpriteBatch sb, Vector2 at, float alpha)
+        {
+            var c = Flash(Color) * alpha;
+            for (int side = -1; side <= 1; side += 2)  // wings: two spikes each side
+                for (int k = 0; k < 2; k++)
+                {
+                    float wx = at.X + side * (15 + k * 8);
+                    Spike(sb, wx, at.Y + 3, 13, 14 - k * 4, Color.Black * 0.8f * alpha);
+                    Spike(sb, wx, at.Y + 2, 9, 11 - k * 4, Color.Lerp(c, Color.Black, 0.35f));
+                }
+            Circle(sb, at, 15, Color.Black * 0.8f * alpha);
+            Circle(sb, at, 13, c);
+            Spike(sb, at.X - 7, at.Y - 9, 7, 9, c); Spike(sb, at.X + 7, at.Y - 9, 7, 9, c);  // ears
+            var eye = (Enraged ? Color.Red : Color.White) * alpha;
+            Box(sb, at.X - 6, at.Y - 4, 4, 4, eye); Box(sb, at.X + 2, at.Y - 4, 4, 4, eye);
+            return true;
         }
     }
 }

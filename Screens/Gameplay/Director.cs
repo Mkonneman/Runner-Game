@@ -49,9 +49,9 @@ namespace Runner_Game.Screens
         };
 
         // World speed per cave: each cave speeds up as you go (+CaveRamp by its end), the next one drops back a bit
-        // but starts CaveStep higher than the last one did. Story: 0.8 -> 1.1, 1.0 -> 1.3, 1.2 -> 1.5. Endless keeps stepping up forever.
+        // but starts CaveStep higher than the last one did. Story: 0.8 -> 1.3, 1.0 -> 1.5, 1.2 -> 1.7. Endless keeps stepping up forever.
         // The cave clock is real time, so caves last the same no matter how fast it gets
-        private const float StartPace = 0.8f, CaveStep = 0.2f, CaveRamp = 0.3f;
+        private const float StartPace = 0.8f, CaveStep = 0.2f, CaveRamp = 0.5f;
         private static float StoryEnd => CaveZones.ZoneLength * CaveZones.StoryCount;  // past here (the door) the speed holds
         private static float PaceAt(float t)
         {

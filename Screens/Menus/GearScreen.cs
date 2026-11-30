@@ -33,13 +33,19 @@ namespace Runner_Game.Screens
         private static readonly Color PlayerTint = new Color(185, 205, 255);  // same blue as in the cave
 
         // Layout like an RPG inventory: miner in his cave nook with HP under him, the 4 gear slots in a column, the bag grid on the right, details under it
-        private const int Cell = 48;
-        private const int BagColumns = 7;
-        private const int BagRows = 4;  // 28 spots
+        private const int Cell = 64;
+        private const int BagColumns = 6;
+        private const int BagRows = 3;  // 18 showing, scrolls for more
         private static readonly Rectangle Panel = new Rectangle(36, 34, 782, 418);  // roomy enough that nothing touches the crystal frame
         private static readonly Rectangle Portrait = new Rectangle(86, 78, 172, 131);
         private static readonly Rectangle PetBox = new Rectangle(Portrait.Center.X - 62, 252, 124, 94);  // smaller nook under the HP for your pet
-        private static readonly Rectangle BagArea = new Rectangle(380, 80, BagColumns * Cell, BagRows * Cell);
+        private static readonly Rectangle BagArea = new Rectangle(380, 104, BagColumns * Cell, BagRows * Cell);
+
+        // Filter tabs over the bag (click, Q / E, or LB / RB)
+        private static readonly (string Name, Slot? Slot)[] Filters = { ("All", null), ("Weapons", Slot.Weapon), ("Abilities", Slot.Ability), ("Augments", Slot.Armor), ("Skins", Slot.Skin), ("Pets", Slot.Pet) };
+        private static readonly Slot[] SlotOrder = { Slot.Weapon, Slot.Ability, Slot.Armor, Slot.Skin, Slot.Pet };
+        private static Rectangle FilterRect(int f) => new Rectangle(BagArea.X + f * Cell, 74, Cell - 4, 24);
+        private int _filter;
         private static readonly Rectangle InfoBox = new Rectangle(380, 316, 388, 100);
         private static readonly Rectangle BackButton = new Rectangle(97, 360, 150, 40);
         private static Rectangle SlotRectangle(int spot) => spot is 2 or 3 ? new Rectangle(271 + (spot - 2) * 42, 221, 38, 38)  // augments: two smaller ones side by side
@@ -68,7 +74,18 @@ namespace Runner_Game.Screens
         }
 
         // Everything you own that isn't on you right now (hidden items stay out)
-        private static Item[] Bag() => Shop.Items.Where(i => Shop.Owns(i.Id) && i.InShop && !Shop.IsEquipped(i.Id) && i.Id != ItemId.SkinExplorer && i.Slot != Slot.Health).ToArray();  // default skin is just an empty skin slot
+        // sorted by type, then best rarity first, then name, only the picked tab's type
+        private Item[] Bag() => Shop.Items.Where(i => Shop.Owns(i.Id) && i.InShop && !Shop.IsEquipped(i.Id) && i.Id != ItemId.SkinExplorer && i.Slot != Slot.Health  // default skin is just an empty skin slot
+                && (Filters[_filter].Slot is not Slot f || i.Slot == f))
+            .OrderBy(i => Array.IndexOf(SlotOrder, i.Slot)).ThenByDescending(i => Rarity.Tier(i.Id)).ThenBy(i => i.Name).ToArray();
+
+        private void SetFilter(int f)
+        {
+            if (f == _filter) return;
+            _filter = f; _bagScroll = 0;
+            if (_area == 1) _index = 0;
+            Sfx.UiMove();
+        }
 
         public override void Activate()
         {
@@ -126,6 +143,8 @@ namespace Runner_Game.Screens
                 ExitScreen();
                 return;
             }
+            int turn = input.IsNewKeyPress(Keys.Q) || input.IsNewButtonPress(Buttons.LeftShoulder) ? -1 : input.IsNewKeyPress(Keys.E) || input.IsNewButtonPress(Buttons.RightShoulder) ? 1 : 0;
+            if (turn != 0) SetFilter((_filter + turn + Filters.Length) % Filters.Length);
             var was = (_area, _index);
             HandleKeys(input);
             if (_area == 1 && (_area, _index) != was) _bagScroll = Math.Clamp(_bagScroll, _index / BagColumns - BagRows + 1, _index / BagColumns);  // keys past the edge scroll the bag
@@ -204,6 +223,7 @@ namespace Runner_Game.Screens
             if (pressed)
             {
                 if (BackButton.Contains(position)) { Sfx.UiBack(); ExitScreen(); return; }
+                for (int f = 0; f < Filters.Length; f++) if (FilterRect(f).Contains(position)) { SetFilter(f); return; }
                 if (_hover is ItemId grab)
                 {
                     _dragging = grab;
@@ -270,7 +290,7 @@ namespace Runner_Game.Screens
             // Pet nook: same cave art, your pet idling in it (empty with a note if you don't have one on)
             spriteBatch.Draw(_portrait, PetBox, Color.White * a);
             if (MiniGolem.Active)
-                spriteBatch.Draw(_petSheet, new Vector2(PetBox.Center.X, PetBox.Bottom - 10), new Rectangle((int)(gameTime.TotalGameTime.TotalSeconds / 0.15f) % 4 * 100, 0, 100, 100), Color.White * a, 0f, new Vector2(50, 70), 1.2f, SpriteEffects.None, 0f);
+                spriteBatch.Draw(_petSheet, new Vector2(PetBox.Center.X, PetBox.Bottom - 16 - 2.5f * MathF.Sin((float)gameTime.TotalGameTime.TotalSeconds * 3)), new Rectangle((int)(gameTime.TotalGameTime.TotalSeconds / 0.15f) % 4 * 100, 0, 100, 100), Color.White * a, 0f, new Vector2(50, 70), 1.2f, SpriteEffects.None, 0f);
             else DrawText("No pet", new Vector2(PetBox.Center.X - ScreenManager.NumberFont.MeasureString("No pet").X * 0.18f, PetBox.Center.Y - 6), Color.Gray, 0.36f, ScreenManager.NumberFont);
 
             // Slots with their names under them, glow green when what you're carrying fits
@@ -294,6 +314,17 @@ namespace Runner_Game.Screens
                 }
             }
 
+            // Filter tabs, the picked one lit
+            for (int f = 0; f < Filters.Length; f++)
+            {
+                var tab = FilterRect(f);
+                bool on = f == _filter, hot = tab.Contains(VirtualMouse.GetState().Position);
+                MenuButton.Draw(spriteBatch, _card, tab, (on ? Color.White : hot ? new Color(170, 185, 220) : new Color(110, 125, 165)) * a, false);
+                float tabScale = Fit(Filters[f].Name, 0.28f, tab.Width - 8);
+                var tabSize = _backFont.MeasureString(Filters[f].Name) * tabScale;
+                DrawText(Filters[f].Name, new Vector2(tab.Center.X - tabSize.X / 2, tab.Center.Y - tabSize.Y / 2), on ? Color.Yellow : Color.LightGray, tabScale);
+            }
+
             // The bag, a full grid of stone cells (empty ones too), the picked one glows cyan
             Hud.ScrollBar(spriteBatch, new Rectangle(BagArea.Right + 4, BagArea.Y + 4, 5, BagArea.Height - 12), _bagScroll, BagRows, (bag.Length + BagColumns - 1) / BagColumns, Color.Lerp(Color.Cyan, Color.White, 0.4f), a);
             for (int spot = _bagScroll * BagColumns; spot < (_bagScroll + BagRows) * BagColumns; spot++)
@@ -302,12 +333,12 @@ namespace Runner_Game.Screens
                 bool focus = _area == 1 && _index == spot && spot < Math.Max(1, bag.Length);
                 MenuButton.Draw(spriteBatch, _card, rect, (focus ? Color.White : new Color(120, 135, 175)) * a, false);
                 if (spot >= bag.Length || bag[spot].Id == _dragging) continue;
-                var inside = new Rectangle(rect.X + 6, rect.Y + 6, rect.Width - 12, rect.Height - 12);
+                var inside = new Rectangle(rect.X + 5, rect.Y + 5, rect.Width - 10, rect.Height - 10);  // big icons, easy to tell apart
                 Rarity.DrawGlow(spriteBatch, MenuButton.Inside(inside), Rarity.Of(bag[spot].Id), a);
                 spriteBatch.Draw(_icons[(int)bag[spot].Id], MenuButton.Inside(inside), (bag[spot].Id == _held ? Color.White * 0.4f : Color.White) * a);
                 Rarity.DrawSparks(spriteBatch, MenuButton.Inside(inside), Rarity.Of(bag[spot].Id), a);
             }
-            if (bag.Length == 0) DrawText("Buy more in the Shop!", new Vector2(BagArea.X + 20, BagArea.Center.Y - 8), Color.Gray, 0.35f);
+            if (bag.Length == 0) DrawText(_filter == 0 ? "Buy more in the Shop!" : "Nothing here yet", new Vector2(BagArea.X + 20, BagArea.Center.Y - 8), Color.Gray, 0.35f);
 
             // Details under a stone divider: name and level, type, what it does now, the next upgrade
             spriteBatch.Draw(_pixel, new Rectangle(InfoBox.X, InfoBox.Y - 20, InfoBox.Width, 2), Color.Cyan * 0.35f * a);  // thin divider like the run stats

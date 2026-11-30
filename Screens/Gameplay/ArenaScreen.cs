@@ -172,7 +172,7 @@ namespace Runner_Game.Screens
             _golem.RockTexture = _rock;
             _golem.Fx = _fx;  // the cave's falling rocks, not the rolling ones
             _golem.WallTexture = _content.Load<Texture2D>("Images/Gameplay/wall_stone");
-            _golem.Landed = () => { _shakeTime = 0.35f; _thudSound.PlaySfx(0.9f, -0.4f, 0f); for (int k = 0; k < 8; k++) _dust.PlaceDust(_golem.Feet + new Vector2(RandomHelper.NextFloat(-120, 120), -4), new Color(150, 140, 130)); };
+            _golem.Landed = () => { Shake(3f, 0.3f); _thudSound.PlaySfx(0.9f, -0.4f, 0f); for (int k = 0; k < 8; k++) _dust.PlaceDust(_golem.Feet + new Vector2(RandomHelper.NextFloat(-120, 120), -4), new Color(150, 140, 130)); };
             _ability = Shop.Equipped(Slot.Ability);
             _maxHealth = _health = Shop.MaxHealth;
             _golem.Mirror = Shop.IsEquipped(ItemId.MirrorHelm);
@@ -189,7 +189,8 @@ namespace Runner_Game.Screens
             if (_boss is ShapeBoss shape)
             {
                 shape.Pixel = _pixel; shape.Font = ScreenManager.BigFont; shape.Fx = _fx;
-                shape.Landed = () => { _shakeTime = 0.35f; _thudSound.PlaySfx(0.9f, -0.4f, 0f); };
+                ShapeBoss.Floor = FloorY + ArenaDrop;
+                shape.Landed = () => { Shake(3.5f, 0.3f); _thudSound.PlaySfx(0.9f, -0.4f, 0f); };
                 // Fights in its own cave's colors: the same recolored wall, pillars and floor the cave just used
                 var shared = ScreenManager.Game.Content;  // the caves' copies, already recolored and cached
                 _wall = CaveZones.Recolor(shared.Load<Texture2D>("Images/Cave/cave_wall"))[_cave];
@@ -215,7 +216,7 @@ namespace Runner_Game.Screens
 
             // Arena hills, a little different every run
             _hillHeight = Flat ? 0 : RandomHelper.NextFloat(40, 64);  // cave bosses fight on flat ground
-            if (Flat) { _scroll = HallLength; _runner.Position = new Vector2(60, Ground + ArenaDrop); _runner.Scale = 3f; }  // no hallway, walks straight in
+            if (Flat) { _scroll = HallLength; _runner.Position = new Vector2(_cave == 0 ? 400 : 60, Ground + ArenaDrop); _runner.Scale = 3f; }  // no hallway, walks straight in (bat: starts in the middle, between the pits)
             else if (_atBoss) _scroll = BossStop;
             _hillLength = RandomHelper.NextFloat(300, 400);
 
@@ -261,7 +262,7 @@ namespace Runner_Game.Screens
             float t = MathHelper.Clamp((worldX - (HallLength - OpenLength)) / OpenLength, 0, 1);
             return t * t * (3 - 2 * t);
         }
-        private const float ArenaDrop = 152f;  // passage floor (300) down to the cave floor (452)
+        private float ArenaDrop => _cave == 0 ? 132f : 152f;  // passage floor (300) down to the cave floor (452), the bat's floor sits a bit higher
 
         // Where the swing reaches out from (top-center of his head, or his middle for the big quake swing)
         private Vector2 SmashPoint() => _weapon == ItemId.QuakeHammer
@@ -381,7 +382,7 @@ namespace Runner_Game.Screens
                     _quakes.Add((qx, _runner.Facing));
                     IceAt(qx, _runner.Facing);
                     _thudSound.PlaySfx(0.8f, 0f, 0f);
-                    _shakeTime = 0.3f;
+                    Shake(3.5f, 0.3f);
                 }
 
                 // The golem, hammers do 1, the Quake Hammer does 2, armor just clinks
@@ -475,7 +476,7 @@ namespace Runner_Game.Screens
                     Sfx.Play("hurt", 0.7f);
                     RunStats.Hurt();
                     HitStop.Freeze(0.07f);
-                    _shakeTime = 0.3f;
+                    Shake(3.5f, 0.3f);
                     _crashSound.PlaySfx(0.8f, 0f, 0f);
                     _fx.Play(SpriteFx.Kind.Hit, pos, radius / 20f);
                     _boulders.RemoveAt(b); _boulderTints.RemoveAt(b);
@@ -487,11 +488,11 @@ namespace Runner_Game.Screens
             if (InArena && !Flat) Achievements.Unlock("arena");
             if (_boss.Dying)
             {
-                if (_winT == 0) { HitStop.Freeze(0.3f); _shakeTime = 0.6f; Kick(_boss.Body.Center, 2f); Rumble.Death(); }
+                if (_winT == 0) { HitStop.Freeze(0.3f); Shake(7f, 0.6f); Kick(_boss.Body.Center, 1.5f); Rumble.Death(); }
                 _winT += dt;
                 if (_winT < 2.4f)
                 {
-                    _shakeTime = MathF.Max(_shakeTime, 0.08f);
+                    if (_shakeTime <= 0) Shake(1.5f, 0.1f);  // low rumble while he crumbles
                     if ((_winSpark -= dt) <= 0)
                     {
                         _winSpark = 0.11f;
@@ -556,8 +557,8 @@ namespace Runner_Game.Screens
             if (hit == 1)
             {
                 _crashSound.PlaySfx(0.8f, -0.3f, 0f);
-                _shakeTime = 0.25f;
-                Kick(_golem.Body.Center, 1f);  // same shove as a cave wall
+                Shake(3f, 0.2f);
+                Kick(_boss.Body.Center, 0.6f);
                 _score += RunStats.Points(100);
                 HitStop.Freeze(0.055f);  // a bit longer than a rock, he's the big one
             }
@@ -587,7 +588,7 @@ namespace Runner_Game.Screens
             _hurtTime = 1f; _gotHit = true;
             RunStats.Hurt();  // combo is gone
             HitStop.Freeze(0.07f);
-            _shakeTime = 0.3f;
+            Shake(3.5f, 0.3f);
             _crashSound.PlaySfx(0.8f, 0f, 0f);
             var mid = new Vector2(_runner.Position.X, _runner.Bounds.Y + _runner.Bounds.Height / 2);
             if (kind == "laser") _fx.Play(SpriteFx.Kind.SparkMedium, mid, 1.6f, new Color(255, 120, 90));
@@ -624,7 +625,7 @@ namespace Runner_Game.Screens
                 int hit = _boss.Smash(pos, 12, 2, FistBroken);
                 if (hit >= 0 || pos.X < -40 || pos.X > 900 || pos.Y < -40 || pos.Y > 500)
                 {
-                    if (hit >= 0) { Sfx.Play("rocket_boom", 0.6f); _fx.Play(SpriteFx.Kind.Boom, pos, 2f, null, false, 1.7f); _crashSound.PlaySfx(0.9f, -0.2f, 0f); _shakeTime = 0.2f; if (hit == 1) { _score += RunStats.Points(150); Kick(pos, 0.7f); } }
+                    if (hit >= 0) { Sfx.Play("rocket_boom", 0.6f); _fx.Play(SpriteFx.Kind.Boom, pos, 2f, null, false, 1.7f); _crashSound.PlaySfx(0.9f, -0.2f, 0f); Shake(3.5f, 0.2f); if (hit == 1) { _score += RunStats.Points(150); Kick(pos, 0.7f); } }
                     _rockets.RemoveAt(r);
                 }
             }
@@ -736,6 +737,10 @@ namespace Runner_Game.Screens
         private const float KickTime = 0.35f;
         private float _kickLeft, _kickStrength = 1f;
         private Vector2 _kickDir;
+        // Shake that fades out over its time, scaled by the Screen Shake setting
+        private float _shakePower, _shakeLength = 1f;
+        private void Shake(float power, float time) { _shakePower = power; _shakeTime = _shakeLength = time; }
+
         private void Kick(Vector2 toward, float strength)
         {
             _kickStrength = strength;
@@ -756,20 +761,31 @@ namespace Runner_Game.Screens
         {
             var spriteBatch = ScreenManager.SpriteBatch;
             var viewport = ScreenManager.GraphicsDevice.Viewport;
-            var shake = (_shakeTime > 0 ? Matrix.CreateTranslation(RandomHelper.NextFloat(-5, 5) * Settings.ShakeAmount, RandomHelper.NextFloat(-5, 5) * Settings.ShakeAmount, 0) : Matrix.Identity) * KickMatrix(viewport);
+            float jolt = _shakeTime > 0 ? _shakePower * _shakeTime / _shakeLength * Settings.ShakeAmount : 0;
+            var shake = Matrix.CreateTranslation(RandomHelper.NextFloat(-jolt, jolt), RandomHelper.NextFloat(-jolt, jolt), 0) * KickMatrix(viewport);
             spriteBatch.Begin(samplerState: SamplerState.PointClamp, transformMatrix: shake);
 
             // Grey cave layers with the same parallax as the caves (back wall slow, pillars faster), raised with the floor
             float wallOffset = _scroll * 30f / 260f % _wall.Width, pillarOffset = _scroll * 80f / 260f % _pillars.Width;
             float lift = FloorY - 452f;  // the cave art is drawn for a floor at 452
             spriteBatch.Draw(_pixel, new Rectangle(0, 0, viewport.Width, viewport.Height), CeilingColor * TransitionAlpha);
-            if (_backdrop != null) spriteBatch.Draw(_backdrop, new Rectangle(0, 0, viewport.Width, 480 * 452 / 385), Color.White * TransitionAlpha);  // stretched taller so its floor edge (y 385 in the art) lands on the floor tiles at 452
+            if (_backdrop != null) spriteBatch.Draw(_backdrop, new Rectangle(0, 0, viewport.Width, (int)(480 * ShapeBoss.Floor / 385)), Color.White * TransitionAlpha);  // stretched taller so its floor edge (y 385 in the art) lands on the floor tiles
             else for (float x = -wallOffset; x < viewport.Width; x += _wall.Width)
                 spriteBatch.Draw(_wall, new Rectangle((int)x, (int)(lift + 60), _wall.Width, viewport.Height - (int)(lift + 60)), Color.White * 0.6f * TransitionAlpha);  // stretched down to the bottom
             for (float x = -pillarOffset; x < viewport.Width; x += _pillars.Width)
                 spriteBatch.Draw(_pillars, new Rectangle((int)x, (int)(lift + 60), _pillars.Width, viewport.Height - (int)(lift + 60)), Color.White * TransitionAlpha);
 
             // No separate lair art, the grey cave just keeps going into the arena
+            if (_cave == 0)  // bat arena: a few faint snowflakes drifting down behind everything
+            {
+                float t = (float)gameTime.TotalGameTime.TotalSeconds;
+                for (int i = 0; i < 40; i++)
+                {
+                    float x = (i * 197.3f + 12 * MathF.Sin(t * 0.7f + i)) % viewport.Width, y = (i * 83.7f + t * (14 + i * 7 % 18)) % ShapeBoss.Floor;
+                    int size = i % 3 == 0 ? 2 : 1;
+                    spriteBatch.Draw(_pixel, new Rectangle((int)x, (int)y, size, size), Color.White * 0.3f * TransitionAlpha);
+                }
+            }
 
             // Floor tiles in thin slices, each slice moved up/down with the floor so the slopes are smooth
             const int Slice = 4;
@@ -881,8 +897,11 @@ namespace Runner_Game.Screens
             {
                 var head = new Rectangle(barX + barW + 14, barY + barH / 2 - 16, 32, 32);
                 Hud.Glow(spriteBatch, head.Center.ToVector2(), new Vector2(80, 64), barColor * 0.35f * TransitionAlpha);
-                Hud.Pill(spriteBatch, new Rectangle(head.X - 2, head.Y - 2, head.Width + 4, head.Height + 4), Color.Black * 0.8f * TransitionAlpha);
-                Hud.Pill(spriteBatch, head, (_boss.Immune ? Golem.VeinLight : BossColor) * TransitionAlpha);
+                if (_boss is not ShapeBoss icon || !icon.DrawIcon(spriteBatch, head.Center.ToVector2(), TransitionAlpha))
+                {
+                    Hud.Pill(spriteBatch, new Rectangle(head.X - 2, head.Y - 2, head.Width + 4, head.Height + 4), Color.Black * 0.8f * TransitionAlpha);
+                    Hud.Pill(spriteBatch, head, (_boss.Immune ? Golem.VeinLight : BossColor) * TransitionAlpha);
+                }
             }
             else if (InArena)
             {

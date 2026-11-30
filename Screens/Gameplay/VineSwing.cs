@@ -14,7 +14,7 @@ namespace Runner_Game.Screens
         private float _swingT, _swingFrom, _swingAngle;
         private float _swingDoneAt = float.NaN;          // pit already crossed (its world x), so it can't be grabbed twice
         private const float SwingTop = 8f, SwingLen = 282f;    // anchor tucked deep in the vine clump, rope length
-        private const float SwingRest = -0.7f, SwingEnd = 0.9f, SwingTime = 0.9f, GrabRange = 105f;
+        private const float SwingRest = -0.7f, SwingEnd = 0.9f, SwingTime = 0.9f, GrabRange = 65f;  // grab near the tip, not from way off
 
         // Finds the pit in the map once the floor is loaded
         private void FindSwingPit()

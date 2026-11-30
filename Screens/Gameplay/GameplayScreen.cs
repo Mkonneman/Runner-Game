@@ -658,7 +658,7 @@ namespace Runner_Game.Screens
                     {
                         AddQuake();
                         _shockwaveSound.PlaySfx(0.8f, 0f, 0f);
-                        Shake(5f, 0.3f);
+                        Shake(3.5f, 0.25f);
                         Rumble.Play("quake");
                     }
                 }
@@ -964,7 +964,7 @@ namespace Runner_Game.Screens
             _bubbleLeft = 0;
             _safeTime = 0.6f;
             _fx.Play(SpriteFx.Kind.ShieldBreak, new Vector2(_runner.Bounds.X + _runner.Bounds.Width / 2, _runner.Bounds.Y + _runner.Bounds.Height / 2), 78 / 20f);
-            Shake(5f, 0.2f);
+            Shake(4f, 0.2f);
             _crashSound.PlaySfx(0.6f, 0.4f, 0f);
             return true;
         }
@@ -975,9 +975,9 @@ namespace Runner_Game.Screens
             var spike = _spikes[i];
             _crash.PlaceCrash(new Vector2(spike.X, spike.IsWall ? SpikeBottom - 100 : SpikeBottom - 40), new Color(70, 96, 170));
             _crashSound.PlaySfx();
-            Shake(6f, 0.25f);
+            Shake(spike.IsWall ? 4.5f : 3.5f, 0.22f);
             _score += Points(spike.IsWall ? WallPoints : SpikePoints);
-            if (spike.IsWall) { Achievements.Add("walls"); RunStats.Walls++; Rumble.WallBreak(); Kick(new Vector2(spike.X, SpikeBottom - 100), 1f); }
+            if (spike.IsWall) { Achievements.Add("walls"); RunStats.Walls++; Rumble.WallBreak(); Kick(new Vector2(spike.X, SpikeBottom - 100), 0.7f); }
             else Rumble.RockBreak();
             _spikes.RemoveAt(i);
         }
@@ -1008,7 +1008,7 @@ namespace Runner_Game.Screens
             _fx.Play(SpriteFx.Kind.Ice, new Vector2(feet, IceFloor - 26), 2.4f);  // ice bursts out under him
             AddQuake();
             _shockwaveSound.PlaySfx(1f, -0.35f, 0f);
-            Shake(11f, 0.45f);
+            Shake(7f, 0.4f);
             Rumble.Play("quake");
         }
 
@@ -1028,9 +1028,9 @@ namespace Runner_Game.Screens
         {
             _crash.PlaceCrash(_bolders[b].Bounds.Center, _bolders[b].Tint);
             Achievements.Add("rocks");
-            Kick(_bolders[b].Bounds.Center, 0.45f);
+            Kick(_bolders[b].Bounds.Center, 0.4f);
             _crashSound.PlaySfx();
-            Shake(6f, 0.25f);
+            Shake(4f, 0.22f);
             _score += Points(BoulderPoints);
             RunStats.Rocks++;
             Rumble.RockBreak();
@@ -1118,7 +1118,7 @@ namespace Runner_Game.Screens
                 {
                     _fx.Play(SpriteFx.Kind.Boom, rocket, 2f, null, false, 1.7f);  // KABOOM
                     Sfx.Play("rocket_boom", 0.6f);
-                    Shake(8f, 0.3f);
+                    Shake(5f, 0.3f);
                 }
                 if (hit || rocket.X > screenWidth + 40 || rocket.Y < -40 || rocket.Y > FloorY + 40) _rockets.RemoveAt(r);
             }
@@ -1140,13 +1140,13 @@ namespace Runner_Game.Screens
             if (wall >= 0)
             {
                 _crash.PlaceCrash(new Vector2(_spikes[wall].X, SpikeBottom - 100), new Color(70, 96, 170));
-                Shake(6f, 0.25f);
+                Shake(4.5f, 0.22f);
                 _crashSound.PlaySfx();
                 _spikes.RemoveAt(wall);
                 _score += Points(WallPoints);
                 RunStats.Walls++;
                 Rumble.WallBreak();
-                Kick(new Vector2(runnerRight + 60, SpikeBottom - 100), 1f);  // wall is just ahead of him
+                Kick(new Vector2(runnerRight + 60, SpikeBottom - 100), 0.7f);  // wall is just ahead of him
             }
 
             // The pickaxe chips spikes out of the floor too
@@ -1171,7 +1171,7 @@ namespace Runner_Game.Screens
                 if (InSmashRange(_bolders[b]))
                 {
                     _crash.PlaceCrash(rock.Center, _bolders[b].Tint);
-                    Shake(6f, 0.25f);
+                    Shake(4f, 0.22f);
                     _crashSound.PlaySfx();
                     _bolders.RemoveAt(b);
                     _score += Points(BoulderPoints);
@@ -1272,7 +1272,7 @@ namespace Runner_Game.Screens
             _crash.PlaceCrash(new Vector2(_gems[g].X, box.Top + box.Height / 2), _gems[g].Tint);
             _crashSound.PlaySfx(0.8f, 0.5f, 0f);  // higher pitch, sounds glassy
             Sfx.Play("gem", 0.2f);
-            Shake(4f, 0.2f);
+            Shake(2f, 0.15f);  // gems are a reward, barely a bump
             _score += Points(GemPoints);
             RunStats.Gems++;
             _gems.RemoveAt(g);
@@ -1635,7 +1635,7 @@ namespace Runner_Game.Screens
                 _falling = false;
                 _runner.Revive();
                 _fx.Play(SpriteFx.Kind.LevelUp, RunnerFeet(), 1.5f, null, false, 1f, RunnerFeet);  // second life
-                Shake(8f, 0.4f);
+                Shake(6f, 0.35f);
                 _reviveSound.PlaySfx(0.8f, 0f, 0f);  // aaaaah
                 _reviveGlow = 2f;
                 _spikes.RemoveAll(s => _runner.Bounds.CollidesWith(SpikeBounds(s)));  // dont come back inside a wall lol

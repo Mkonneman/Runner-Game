@@ -75,13 +75,51 @@ public class Game1 : Game
         Shop.Load(0, null, null);  // starter gear, in case there is no save yet
         SaveSystem.Load();  // Gems, gear and settings from last time
         _scene = new RenderTarget2D(GraphicsDevice, VirtualWidth, VirtualHeight, false, SurfaceFormat.Color, DepthFormat.Depth24);  // depth buffer so the 3D gems sort their facets right
+        if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "--shots") > 0)
+        {
+            Settings.Invincible = true;
+            GameScreen[] Cave(int k) { CaveZones.Story = k; CaveZones.Checkpoint = 0; return new GameScreen[] { new GameplayScreen() }; }
+            _tour = new (string, float, System.Func<GameScreen[]>)[]
+            {
+                ("01_title", 6, () => new GameScreen[] { new TitleScreen() }),
+                ("02_map", 4, () => new GameScreen[] { new TitleScreen(), new MapScreen() }),
+                ("03_shop", 4, () => new GameScreen[] { new TitleScreen(), new ShopScreen() }),
+                ("04_gear", 4, () => new GameScreen[] { new TitleScreen(), new GearScreen() }),
+                ("05_settings", 3, () => new GameScreen[] { new TitleScreen(), new SettingsScreen() }),
+                ("06_howtoplay", 3, () => new GameScreen[] { new TitleScreen(), new HowToPlayScreen() }),
+                ("07_achievements", 3, () => new GameScreen[] { new TitleScreen(), new AchievementsScreen() }),
+                ("08_cave_blue", 22, () => Cave(0)),
+                ("09_cave_ember", 22, () => Cave(1)),
+                ("10_cave_moss", 22, () => Cave(2)),
+                ("11_boss_bat", 9, () => new GameScreen[] { new ArenaScreen(0, 0) }),
+                ("12_boss_dragon", 9, () => new GameScreen[] { new ArenaScreen(0, 1) }),
+                ("13_boss_plant", 9, () => new GameScreen[] { new ArenaScreen(0, 2) }),
+                ("14_boss_golem", 12, () => new GameScreen[] { new ArenaScreen(0, CaveZones.VoidCave, atBoss: true) }),
+            };
+            System.IO.Directory.CreateDirectory("shots");
+            _tourStep = 0;
+            StartTourStep();
+        }
     }
 
     private readonly System.Diagnostics.Stopwatch _phase = new();  // shortcut: temp, splits a slow frame into update / draw / present
     private double _updateMs, _drawMs;
 
+    // shortcut: temp screenshot tour (run with --shots): opens each screen by itself, saves it to shots/, then quits. Delete after the post
+    private (string Name, float Wait, System.Func<GameScreen[]> Make)[] _tour;
+    private int _tourStep = -1;
+    private float _tourT;
+    private bool _shotDue;
+    private void StartTourStep()
+    {
+        foreach (var screen in _screenManager.GetScreens()) _screenManager.RemoveScreen(screen);
+        foreach (var screen in _tour[_tourStep].Make()) _screenManager.AddScreen(screen);
+        _tourT = 0;
+    }
+
     protected override void Update(GameTime gameTime)
     {
+        if (_tourStep >= 0 && !_shotDue && (_tourT += (float)gameTime.ElapsedGameTime.TotalSeconds) >= _tour[_tourStep].Wait) _shotDue = true;
         _phase.Restart();
         // F11 flips between fullscreen and a 1280x720 window
         var keyboard = Keyboard.GetState();
@@ -117,6 +155,12 @@ public class Game1 : Game
 
         // Then that image gets stretched as big as it fits in the window, keeping its shape
         GraphicsDevice.SetRenderTarget(null);
+        if (_shotDue)
+        {
+            using (var file = System.IO.File.Create($"shots/{_tour[_tourStep].Name}.png")) _scene.SaveAsPng(file, VirtualWidth, VirtualHeight);
+            _shotDue = false;
+            if (++_tourStep < _tour.Length) StartTourStep(); else Exit();
+        }
         GraphicsDevice.Clear(Color.Black);
         var window = GraphicsDevice.PresentationParameters.Bounds;
         float scale = MathHelper.Min((float)window.Width / VirtualWidth, (float)window.Height / VirtualHeight);

@@ -354,7 +354,7 @@ namespace Runner_Game
 
                 case State.Walls:  // arm up, slam, he blinks out, then 2 (3 raging) walls slide in from the arena edges
                     int walls = Enraged ? 3 : 2;
-                    if (_t - dt < WallSlam && _t >= WallSlam) { _wallFar = playerX < 427 ? -1 : 1; Landed?.Invoke(); Sfx.Play("slam", 0.7f); Fx?.Play(SpriteFx.Kind.TeleportOut, Feet, TeleportScale, null, false, 1.3f, () => Feet); }  // slams and blinks out
+                    if (_t - dt < WallSlam && _t >= WallSlam) { _wallFar = playerX < 427 ? -1 : 1; Sfx.Play("slam", 0.7f); Fx?.Play(SpriteFx.Kind.TeleportOut, Feet, TeleportScale, null, false, 1.3f, () => Feet); }  // slams and blinks out
                     for (int k = 0; k < walls; k++)
                     {
                         float at = WallSlam + WallDelay + k * WallGap;

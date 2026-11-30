@@ -205,7 +205,7 @@ namespace Runner_Game.Screens
                             _runner.Held = VineGrab;
                             RunStats.Hurt();
                             _crashSound.PlaySfx(0.4f, -0.5f, 0f);
-                            Shake(4f, 0.2f);
+                            Shake(3f, 0.2f);
                             Rumble.Play("vine_grab");
                         }
                         else if (vine.Len >= MathF.Min(Vector2.Distance(VineAnchor(vine), vine.Aim) + 40, VineReach)) { vine.Phase = 4; vine.T = 0; }  // missed
@@ -274,7 +274,7 @@ namespace Runner_Game.Screens
             var center = Middle(IceBounds(_icicles[i]));
             _fx.Play(SpriteFx.Kind.Ice, center, 1.6f);
             _crashSound.PlaySfx(0.7f, 0.6f, 0f);  // high and glassy
-            Shake(smashed ? 6f : 3f, 0.2f);
+            Shake(smashed ? 4f : 2.5f, 0.2f);
             if (smashed) { _score += Points(IcePoints); Kick(center, 0.45f); Rumble.RockBreak(); }
             // Chop the icicle art into a few chunks that tumble off and fade
             for (int k = 0; k < 7; k++)
@@ -295,7 +295,7 @@ namespace Runner_Game.Screens
             _crash.PlaceCrash(center, MushroomColor);
             for (int k = 0; k < 10; k++) _hoverDust.PlaceDust(center + new Vector2(RandomHelper.NextFloat(-40, 40), RandomHelper.NextFloat(-40, 10)), MushroomColor);  // spore cloud
             _crashSound.PlaySfx(0.6f, 0.2f, 0f);
-            Shake(5f, 0.2f);
+            Shake(3.5f, 0.2f);
             _score += Points(MushroomPoints);
             Kick(center, 0.4f);
             Rumble.RockBreak();
@@ -310,7 +310,7 @@ namespace Runner_Game.Screens
             _crash.PlaceCrash(Vector2.Lerp(a, b, 0.6f), VineColor);
             for (int k = 0; k < 8; k++) _rockDust.PlaceDust(Vector2.Lerp(a, b, k / 7f), VineColor);  // leaf bits all along it
             _crashSound.PlaySfx(0.5f, 0.3f, 0f);
-            Shake(4f, 0.2f);
+            Shake(3f, 0.2f);
             _score += Points(VinePoints);
             Kick(b, 0.3f);
             Rumble.RockBreak();

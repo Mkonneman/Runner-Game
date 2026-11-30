@@ -19,7 +19,8 @@ namespace Runner_Game
         private float _shotTimer;
 
         public static readonly float[] Pipes = { 190, 427, 664 };
-        private const float PipeW = 64, PipeH = 90, PipeTop = Floor - PipeH;
+        private const float PipeW = 64, PipeH = 90;
+        private static float PipeTop => Floor - PipeH;
         private const float Gravity = 900f, FireLife = 1.4f, FireHalf = 26f;
         private readonly List<Vector2> _balls = new(), _ballVel = new();
         private readonly List<(float X, float Age)> _fires = new();  // burning patches on the floor

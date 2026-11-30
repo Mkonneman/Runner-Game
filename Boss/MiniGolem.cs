@@ -47,7 +47,7 @@ namespace Runner_Game
             if (_moving) { _pos.X += MathF.Sign(dx) * MathF.Min(MathF.Abs(dx), step); _faceLeft = dx < 0; }
             _hover = MathHelper.Clamp(_hover + (holeAt?.Invoke(_pos.X) == true ? 4 : -4) * dt, 0, 1);
             _ground = floorAt(_pos.X);
-            _pos.Y = _ground - _hover * (14 + 3 * MathF.Sin(_t * 5));  // floats over holes with a lil bob
+            _pos.Y = _ground - 6 - 2.5f * MathF.Sin(_t * 3) - _hover * (14 + 3 * MathF.Sin(_t * 5));  // floats over holes with a lil bob
             if (Ready && target is Vector2 t && MathF.Abs(t.X - _pos.X) < 30)
             {
                 _faceLeft = t.X < _pos.X;
