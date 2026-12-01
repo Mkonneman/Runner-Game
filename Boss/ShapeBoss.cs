@@ -14,6 +14,7 @@ namespace Runner_Game
         BoundingCircle Body { get; }
         float BarFill { get; }
         bool Immune { get; }
+        bool Roaring { get; }  // between the two bars, can't be hurt
         bool Hidden { get; }
         bool Dying { get; }
         bool Dead { get; }
@@ -41,7 +42,9 @@ namespace Runner_Game
         public Texture2D Pixel;                                  // white pixel, set by the arena
         public SpriteFont Font;                                  // for the ! warnings
         public Action Landed;                                    // big thud (the arena shakes)
+        public Action<float> Knock;                              // shoves you away from this x if the hit landed (same shove as the golem's)
         public SpriteFx Fx;                                      // the arena's effects (cave pit ice, rock spikes)
+        public Texture2D Icicle;                                 // the caves' icicle art (the bat's ceiling)
         public bool Pick;                                        // this swing is the Sacred Pick (set by the arena)
         protected virtual bool NeedsPick => false;               // only the pick hurts him
         protected float T, HitFlash, Bonk, Life, RageT, DieT = -1;
@@ -52,7 +55,15 @@ namespace Runner_Game
         protected ShapeBoss() => Hp = MaxHp;
 
         public BoundingCircle Body => new(Pos, Radius);
-        public float BarFill => Hp / (float)MaxHp;
+        // Two bars like the golem: half his health each, the first can't spill into the second, and he roars in between
+        private const float RoarTime = 2.4f;
+        private static readonly float[] RoarStomps = { 0.35f, 1.05f, 1.75f };
+        private int PhaseHp => MaxHp / 2;
+        private float _roarT = -1;  // -1 = not roaring
+        public bool Roaring => _roarT >= 0;
+        public float BarFill => Roaring ? MathHelper.Clamp((_roarT - 0.3f) / 1.5f, 0, 1) : Hp > PhaseHp ? (Hp - PhaseHp) / (float)(MaxHp - PhaseHp) : Hp / (float)PhaseHp;
+        public virtual bool Open => false;                       // wide open right now (the arena's target gets bigger)
+        public static Matrix View = Matrix.Identity;             // the arena's camera shake, for anything that clips itself
         public virtual bool Immune => false;
         public virtual bool Hidden => false;
         public bool Dying => DieT >= 0;
@@ -65,8 +76,8 @@ namespace Runner_Game
             Sweep(point, reach, fistBroken, inSwing);
             bool reached = inSwing?.Invoke(Pos, Radius) ?? Vector2.Distance(Pos, point) < reach + Radius;
             if (!Awake || Dying || Hidden || !reached) return -1;
-            if (Immune || NeedsPick && !Pick) { Bonk = 0.25f; Sfx.Play("shield_bonk"); return 0; }
-            Hp = Math.Max(0, Hp - damage);
+            if (Immune || Roaring || NeedsPick && !Pick) { Bonk = 0.25f; Sfx.Play("shield_bonk"); return 0; }
+            Hp = Math.Max(Hp > PhaseHp ? PhaseHp : 0, Hp - damage);
             HitFlash = 0.12f;
             Sfx.Play(Hp == 0 ? "golem_die" : "golem_hit", Hp == 0 ? 0.9f : 0.6f);
             if (Hp == 0) { DieT = 0; ClearHazards(); }
@@ -77,25 +88,46 @@ namespace Runner_Game
         public abstract void Sweep(Vector2 point, float reach, Action<Vector2> fistBroken, Func<Vector2, float, bool> inSwing = null);
         protected abstract void ClearHazards();
 
+        private int _shownHp = -1;
         public void Update(float dt, Runner runner, Action<string> hurt, Action<Vector2> fistBroken, Action shoot, Action laserSound)
         {
             HitFlash -= dt; Bonk -= dt; Life += dt;
+            if (_shownHp >= 0 && Hp < _shownHp && Fx != null)  // took damage (any source): the golem's big hit flash with sparks popping around it
+            {
+                Fx.Play(SpriteFx.Kind.Critical, Pos, 1.8f);
+                for (int k = 0; k < 3; k++)
+                    Fx.Play(k == 0 ? SpriteFx.Kind.SparkMedium : SpriteFx.Kind.SparkSmall, Pos + new Vector2(RandomHelper.NextFloat(-1, 1), RandomHelper.NextFloat(-1, 1)) * Radius * 0.6f, 2f, null, false, RandomHelper.NextFloat(0.8f, 1.2f));
+            }
+            _shownHp = Hp;
             if (Dying) { DieT += dt; return; }
             if (!Awake) return;
             if (Enraged)
             {
-                if (RageT == 0) { Sfx.Play("boss_rage", 0.85f, 0f); Landed?.Invoke(); Rumble.Slam(); }  // snaps at half health
+                if (RageT == 0) { Sfx.Play("boss_rage", 0.85f, 0f); _roarT = 0; ClearHazards(); }  // snaps at half health: roars while the bar fills back up
                 RageT += dt;
+            }
+            if (Roaring)  // stomps like the golem, frozen mid-move till it's done
+            {
+                foreach (float s in RoarStomps)
+                    if (_roarT < s && _roarT + dt >= s) { Landed?.Invoke(); Sfx.Play("slam", 0.7f, -0.3f); Rumble.Slam(); Fx?.Play(SpriteFx.Kind.SparkMedium, Pos, 2.4f, Color.Red); Stomp(); }
+                if ((_roarT += dt) > RoarTime) _roarT = -1;
+                return;
             }
             T += dt;
             Think(dt, runner, hurt);
         }
         protected abstract void Think(float dt, Runner runner, Action<string> hurt);
+        protected virtual void Stomp() { }  // each stomp of the roar into phase two
+        // Hurts you and knocks you back away from x, like the golem's hits
+        protected void Hit(Action<string> hurt, string kind, float fromX) { hurt(kind); Knock?.Invoke(fromX); }
 
         public void Draw(SpriteBatch spriteBatch, float alpha)
         {
             float fade = Dying ? MathHelper.Clamp(1 - DieT / 1.2f, 0, 1) : 1;
+            var keep = Pos;
+            if (Roaring) Pos.X += MathF.Sin(Life * 70) * 3;  // shakes while he roars
             DrawBoss(spriteBatch, alpha, fade);
+            Pos = keep;
         }
         protected abstract void DrawBoss(SpriteBatch sb, float alpha, float fade);
 
@@ -135,12 +167,12 @@ namespace Runner_Game
             sb.DrawString(Font, "!", at - size / 2, Color.Red * alpha, 0f, Vector2.Zero, 1.6f, SpriteEffects.None, 0f);
         }
         // and the red floor bar (fills in as it gets close) with a blinking ! where something's coming up or down
-        protected void FloorMark(SpriteBatch sb, float x, float half, float fill, float alpha)
+        protected void FloorMark(SpriteBatch sb, float x, float half, float fill, float alpha, bool bang = true)
         {
             if (Settings.Rocky) return;
             for (float wx = x - half; wx < x + half; wx += 4)
                 sb.Draw(Pixel, new Rectangle((int)wx, (int)Floor - 6, 4, 6), Color.Red * (0.25f + 0.45f * MathHelper.Clamp(fill, 0, 1)) * alpha);
-            if (Font != null && (int)(Life * 10) % 2 == 0)
+            if (bang && Font != null && (int)(Life * 10) % 2 == 0)
                 sb.DrawString(Font, "!", new Vector2(x - 10, Floor - 90), Color.Red * alpha, 0f, Vector2.Zero, 1.4f, SpriteEffects.None, 0f);
         }
         // Straight strip from a to b (vines)

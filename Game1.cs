@@ -75,7 +75,9 @@ public class Game1 : Game
         Shop.Load(0, null, null);  // starter gear, in case there is no save yet
         SaveSystem.Load();  // Gems, gear and settings from last time
         _scene = new RenderTarget2D(GraphicsDevice, VirtualWidth, VirtualHeight, false, SurfaceFormat.Color, DepthFormat.Depth24);  // depth buffer so the 3D gems sort their facets right
-        if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "--shots") > 0)
+        bool photo = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "--photo") > 0;  // shortcut: temp, one staged blue cave shot for the UI art
+        bool arenas = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "--arenas") > 0;  // shortcut: temp, shots every 2.5s through all 4 boss fights
+        if (arenas || photo || System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "--shots") > 0)
         {
             Settings.Invincible = true;
             GameScreen[] Cave(int k) { CaveZones.Story = k; CaveZones.Checkpoint = 0; return new GameScreen[] { new GameplayScreen() }; }
@@ -86,7 +88,10 @@ public class Game1 : Game
                 ("03_shop", 4, () => new GameScreen[] { new TitleScreen(), new ShopScreen() }),
                 ("04_gear", 4, () => new GameScreen[] { new TitleScreen(), new GearScreen() }),
                 ("05_settings", 3, () => new GameScreen[] { new TitleScreen(), new SettingsScreen() }),
+                ("05b_controls", 3, () => new GameScreen[] { new TitleScreen(), new SettingsScreen(), new KeybindsScreen() }),
                 ("06_howtoplay", 3, () => new GameScreen[] { new TitleScreen(), new HowToPlayScreen() }),
+                ("06b_howto_caves", 2.4f, () => new GameScreen[] { new TitleScreen(), new HowToPlayScreen(5) }),
+                ("06c_howto_swing", 3, () => new GameScreen[] { new TitleScreen(), new HowToPlayScreen(7) }),
                 ("07_achievements", 3, () => new GameScreen[] { new TitleScreen(), new AchievementsScreen() }),
                 ("08_cave_blue", 22, () => Cave(0)),
                 ("09_cave_ember", 22, () => Cave(1)),
@@ -96,6 +101,17 @@ public class Game1 : Game
                 ("13_boss_plant", 9, () => new GameScreen[] { new ArenaScreen(0, 2) }),
                 ("14_boss_golem", 12, () => new GameScreen[] { new ArenaScreen(0, CaveZones.VoidCave, atBoss: true) }),
             };
+            if (photo) { GameplayScreen.Photo = true; _tour = new (string, float, System.Func<GameScreen[]>)[] { ("cave_blue_ui", 16, () => Cave(0)) }; }
+            if (arenas)
+            {
+                var steps = new System.Collections.Generic.List<(string, float, System.Func<GameScreen[]>)>();
+                var argv = System.Environment.GetCommandLineArgs(); int only = System.Array.IndexOf(argv, "--arenas") + 1 < argv.Length ? int.Parse(argv[System.Array.IndexOf(argv, "--arenas") + 1]) : -1;
+                for (int b = 0; b < 4; b++)
+                    if (only < 0 || b == only)
+                    for (int k = 0; k < 14; k++) { int bb = b; steps.Add(($"arena{b}_{k:00}", k == 0 ? 6 : 2.5f, k == 0 ? () => new GameScreen[] { new ArenaScreen(0, bb, bb == 3) } : null)); }
+                _tour = steps.ToArray();
+                Settings.Invincible = true;  // shortcut: temp, the test player can't die (a death blacked out the rest of the tour)
+            }
             System.IO.Directory.CreateDirectory("shots");
             _tourStep = 0;
             StartTourStep();
@@ -112,9 +128,10 @@ public class Game1 : Game
     private bool _shotDue;
     private void StartTourStep()
     {
+        _tourT = 0;
+        if (_tour[_tourStep].Make == null) return;  // same fight, next shot
         foreach (var screen in _screenManager.GetScreens()) _screenManager.RemoveScreen(screen);
         foreach (var screen in _tour[_tourStep].Make()) _screenManager.AddScreen(screen);
-        _tourT = 0;
     }
 
     protected override void Update(GameTime gameTime)

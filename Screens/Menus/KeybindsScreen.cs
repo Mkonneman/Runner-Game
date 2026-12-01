@@ -8,7 +8,7 @@ using Runner_Game.StateManagement;
 namespace Runner_Game.Screens
 {
     /// <summary>
-    /// Controls popup from Settings, pick an action and press a new key for it
+    /// Controls from Settings, same framed look: pick an action and press a new key for it, the pad buttons show as icons
     /// </summary>
     public class KeybindsScreen : GameScreen
     {
@@ -17,11 +17,16 @@ namespace Runner_Game.Screens
         private MouseState _lastMouse;
 
         private static readonly string[] Names = { "Move left", "Move right", "Jump", "Ability", "Smash" };  // Heal moved to the Heal Locket ability
-        private static readonly string[] PadHints = { "D-pad / stick", "D-pad / stick", "A", "X / LT", "B / RT" };
-        private const int RowY = 130;
-        private const int RowSpacing = 38;
-        private static readonly Rectangle DefaultsButton = new Rectangle(257, 380, 160, 40);
-        private static readonly Rectangle BackButton = new Rectangle(437, 380, 160, 40);
+        private static readonly string[][] PadIcons = { new[] { "Left", "LS" }, new[] { "Right", "LS" }, new[] { "A" }, new[] { "X", "LT" }, new[] { "B", "RT" } };  // same as Controls.PadButtons
+        private static readonly Rectangle Panel = new Rectangle(8, 4, 838, 472);  // same crystal frame as settings
+        private static readonly string[] ColumnNames = { "Action", "Keyboard", "Controller" };
+        private static readonly int[] ColumnX = { 157, 387, 547 }, ColumnW = { 220, 150, 150 };
+        private const int RowY = 116;
+        private const int RowSpacing = 42;
+        private const float IconH = 24;
+        private static readonly Rectangle DefaultsButton = new Rectangle(257, 372, 160, 40);
+        private static readonly Rectangle BackButton = new Rectangle(437, 372, 160, 40);
+        private SpriteFont _font;
         private int DefaultsRow => Names.Length;
         private int BackRow => Names.Length + 1;
         private int _selected;
@@ -39,10 +44,11 @@ namespace Runner_Game.Screens
             _pixel = new Texture2D(ScreenManager.GraphicsDevice, 1, 1);
             _pixel.SetData(new[] { Color.White });
             _button = ScreenManager.Game.Content.Load<Texture2D>("Images/Menu/button");  // same stone button as the title
+            _font = ScreenManager.Game.Content.Load<SpriteFont>("Fonts/SettingsFont");  // same as the settings rows
             _lastMouse = VirtualMouse.GetState();
         }
 
-        private static Rectangle RowRectangle(int row) => new Rectangle(197, RowY + row * RowSpacing - 4, 460, 34);
+        private static Rectangle RowRectangle(int row) => new Rectangle(ColumnX[0], RowY + row * RowSpacing, ColumnX[2] + ColumnW[2] - ColumnX[0], 36);
 
         public override void HandleInput(GameTime gameTime, InputState input)
         {
@@ -107,27 +113,40 @@ namespace Runner_Game.Screens
             var viewport = ScreenManager.GraphicsDevice.Viewport;
             spriteBatch.Begin(samplerState: SamplerState.PointClamp);
 
-            spriteBatch.Draw(_pixel, new Rectangle(0, 0, viewport.Width, viewport.Height), Color.Black * 0.5f * TransitionAlpha);
-            spriteBatch.Draw(_pixel, new Rectangle(177, 30, 500, 410), new Color(10, 20, 30) * 0.95f * TransitionAlpha);
-            DrawText("Controls", new Vector2(427 - ScreenManager.TitleFont.MeasureString("Controls").X * 0.4f, 40), Color.Yellow, 0.8f, ScreenManager.TitleFont);
-            DrawText("Key", new Vector2(390, RowY - 30), Color.Gray, 0.4f);
-            DrawText("Controller", new Vector2(520, RowY - 30), Color.Gray, 0.4f);
+            // Dark over settings, the crystal frame, the title, then gold headers with a line under each (like settings)
+            spriteBatch.Draw(_pixel, new Rectangle(0, 0, viewport.Width, viewport.Height), Color.Black * 0.75f * TransitionAlpha);
+            Hud.Frame(spriteBatch, Panel, 20, Color.White * TransitionAlpha);
+            DrawText("Controls", new Vector2(427 - ScreenManager.TitleFont.MeasureString("Controls").X * 0.425f, 22), Color.Yellow, 0.85f, ScreenManager.TitleFont);
+            for (int c = 0; c < ColumnNames.Length; c++)
+            {
+                DrawText(ColumnNames[c], new Vector2(ColumnX[c] + ColumnW[c] / 2f - _font.MeasureString(ColumnNames[c]).X * 0.25f, 72), Color.Gold, 0.5f, _font);
+                spriteBatch.Draw(_pixel, new Rectangle(ColumnX[c], 96, ColumnW[c] - 10, 2), Color.Gold * 0.5f * TransitionAlpha);
+            }
 
             for (int i = 0; i < Names.Length; i++)
             {
                 bool selected = i == _selected;
-                if (selected) spriteBatch.Draw(_pixel, RowRectangle(i), (_waiting ? new Color(110, 80, 20) : new Color(30, 90, 60)) * 0.85f * TransitionAlpha);
-                float y = RowY + i * RowSpacing;
-                DrawText(Names[i], new Vector2(210, y), selected ? Color.Yellow : Color.White, 0.5f);
-                if (selected && _waiting) DrawText("Press a key...", new Vector2(390, y), Color.Cyan, 0.5f);
-                else
+                var row = RowRectangle(i);
+                if (selected) spriteBatch.Draw(_pixel, row, (_waiting ? new Color(110, 80, 20) : new Color(30, 90, 60)) * 0.85f * TransitionAlpha);
+                DrawText(Names[i], new Vector2(row.X + 12, row.Y + 8), selected ? Color.Yellow : Color.White, 0.48f, _font);
+                float mid = row.Center.Y;
+                if (selected && _waiting) DrawText("Press a key...", new Vector2(ColumnX[1] + ColumnW[1] / 2f - _font.MeasureString("Press a key...").X * 0.2f, row.Y + 10), Color.Cyan, 0.4f, _font);
+                else Hud.KeyCap(spriteBatch, _font, Controls.KeyName(Controls.Bindings[i]), new Vector2(ColumnX[1] + ColumnW[1] / 2f - 5, mid), TransitionAlpha, IconH);
+
+                // Pad buttons as icons with a slash between, centered in their column
+                var icons = PadIcons[i];
+                float gap = 18, total = icons.Sum(n => Hud.PadKeyWidth(_font, n, IconH)) + gap * (icons.Length - 1);
+                float x = ColumnX[2] + ColumnW[2] / 2f - 5 - total / 2;
+                for (int k = 0; k < icons.Length; k++)
                 {
-                    string key = Controls.KeyName(Controls.Bindings[i]);
-                    float h = 20, w = Hud.KeyCapWidth(ScreenManager.MenuFont, key, h);
-                    Hud.KeyCap(spriteBatch, ScreenManager.MenuFont, key, new Vector2(390 + w / 2, y + ScreenManager.MenuFont.MeasureString("A").Y * 0.25f), TransitionAlpha, h);
+                    float w = Hud.PadKeyWidth(_font, icons[k], IconH);
+                    Hud.PadKey(spriteBatch, _font, icons[k], new Vector2(x + w / 2, mid), TransitionAlpha, IconH);
+                    x += w;
+                    if (k < icons.Length - 1) { DrawText("/", new Vector2(x + gap / 2 - 3, row.Y + 9), Color.Gray, 0.4f, _font); x += gap; }
                 }
-                DrawText(PadHints[i], new Vector2(520, y), Color.LightGray, 0.4f);
             }
+            string hint = _waiting ? "Press the new key, Esc cancels" : "Enter or click a row to change its key";
+            DrawText(hint, new Vector2(427 - _font.MeasureString(hint).X * 0.17f, 338), Color.Gray, 0.34f, _font);
 
             DrawButton(DefaultsButton, "Defaults", _selected == DefaultsRow);
             DrawButton(BackButton, "Back", _selected == BackRow);

@@ -68,7 +68,7 @@ namespace Runner_Game
         public void DrawLoop(SpriteBatch spriteBatch, Kind kind, Vector2 at, float scale, Color color, float time) =>
             DrawFrame(spriteBatch, kind, (int)(time * Fps) % Frames(kind), at, scale, color, false);
 
-        private void DrawFrame(SpriteBatch spriteBatch, Kind k, int frame, Vector2 at, float scale, Color color, bool flip, float rotation = 0f, float tall = 1f)
+        public void DrawFrame(SpriteBatch spriteBatch, Kind k, int frame, Vector2 at, float scale, Color color, bool flip, float rotation = 0f, float tall = 1f)
         {
             var tex = _sheets[(int)k];
             var s = Sheets[(int)k];

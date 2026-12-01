@@ -380,7 +380,11 @@ namespace Runner_Game.Screens
             walls[1] = _content.Load<Texture2D>("Images/Cave/cave_wall_lava");
             walls[2] = _content.Load<Texture2D>("Images/Cave/cave_wall_acid");
             _caveLayerZones[0] = walls;  // endless colors (3+) keep the recolored original wall
-            _floorZones = CaveZones.Recolor(_floor.Tileset);
+            // Each story cave gets its own floor art (ice, lava, moss, void), the endless colors recolor the ice one
+            _floorZones = (Texture2D[])CaveZones.Recolor(_content.Load<Texture2D>("Images/Cave/floor_ice")).Clone();  // copy, the recolor cache is shared
+            _floorZones[1] = _content.Load<Texture2D>("Images/Cave/floor_lava");
+            _floorZones[2] = _content.Load<Texture2D>("Images/Cave/floor_moss");
+            _floorZones[CaveZones.VoidZone] = _content.Load<Texture2D>("Images/Cave/floor_void");
             _wallZones = CaveZones.Recolor(_wallTexture);
             _spikeZones = CaveZones.Recolor(_spikeTexture, new Color(150, 200, 255));
             _gemZones = CaveZones.Recolor(_gemTexture, new Color(150, 200, 255));  // same blue base so it shifts the same way
@@ -459,6 +463,7 @@ namespace Runner_Game.Screens
             Iris.Center = new Vector2(_runner.Bounds.X + _runner.Bounds.Width / 2, _runner.Bounds.Y + _runner.Bounds.Height / 2);
             Banner.Update(frame);
             if (RunStats.CountingDown(frame) || HitStop.Frozen(frame)) return;
+            if (Photo && (_photoT += frame) >= 6) { if (!_staged) StagePhoto(); return; }  // shortcut: temp UI photo, frozen once staged
             RunStats.Update(frame, _score);
             int zone = CaveZones.At(_scrollTime).From;
             if (zone != _bannerZone)
@@ -805,8 +810,11 @@ namespace Runner_Game.Screens
             if (id >= 12 && id <= 14) id = SwingLoop(column) ? id switch { 12 => GapTile, 13 => 12, _ => 13 } : 1 + column % 8;  // the swing pit (rounded edges), or plain floor on the loops it's closed
             else if (id >= 15) id -= 3;  // the wide hole's rounded edges
             float runway = Settings.OnlySpawn == Settings.Obstacle.VineSwing ? 1200 : GapStartTime * SpikeSpeed + 800;
-            return id >= 9 && (column * Tilemap.TileSize < _startScroll + runway || column * Tilemap.TileSize >= _noGapFrom || NearSweep(column * Tilemap.TileSize)) ? 1 : id;  // counts from where this run started so a test start isnt over a hole
+            if (id >= 9 && (column * Tilemap.TileSize < _startScroll + runway || column * Tilemap.TileSize >= _noGapFrom || NearSweep(column * Tilemap.TileSize))) id = 1;  // counts from where this run started so a test start isnt over a hole
+            return id is > 0 and < 9 ? Plain(column) : id;
         }
+
+        public static int Plain(int column) => 1 + ((column % 7) + 7) % 7;  // the floor art is one 7 tile strip, so plain floor goes in order
 
         // True if any floor tile under this spot is a gap or a gap's crumbly edge (spikes slide with the floor so it stays true)
         private bool OverGap(float centerX, float width)
@@ -1461,6 +1469,35 @@ namespace Runner_Game.Screens
         }
 
 
+        // shortcut: temp UI photo (--photo), one frozen blue cave moment: mid jump swinging at a rock, a spike pit and a spike ahead. Delete after
+        public static bool Photo;
+        private float _photoT;
+        private bool _staged;
+        private void StagePhoto()
+        {
+            _staged = true;
+            float rx = 200;  // his spot, left side so everything fits ahead
+            bool Gap(float x) => _floor.TileAtLooping(0, FloorScroll, x, FloorTile) == GapTile;
+            for (float t = 30; t < 85; t += 0.01f)  // slide the clock till a hole sits ahead of him (still the blue cave)
+            {
+                _scrollTime = t;
+                if (Gap(rx + 270) && Gap(rx + 300) && !OverGap(rx, 120) && !OverGap(rx + 490, 90)) break;
+            }
+            _spikes.Clear(); _bolders.Clear(); _gems.Clear(); _diamonds.Clear(); _lasers.Clear(); _icicles.Clear(); _shards.Clear();
+            _vines.Clear(); _mushrooms.Clear(); _coinPops.Clear(); _pluses.Clear(); _quakes.Clear(); _rockets.Clear();
+            _spikes.Add((rx + 490, false));
+            _runner.Bounce(0.15f);  // near the top of the jump
+            _runner.Position = new Vector2(rx, _runner.GroundY - 85);
+            if (_weapon is not (ItemId.Hammer or ItemId.Pickaxe or ItemId.QuakeHammer)) _weapon = ItemId.Hammer;
+            _swipeReach = SmashReach();
+            _swipeLeft = SwipeLength * 0.74f;  // arc tip just in front of him, a little above
+            void Rock(Vector2 at) { var b = new Bolders(at.X); b.LoadContent(_content); b.Position += at - b.Bounds.Center; _bolders.Add(b); }
+            var dir = new Vector2(MathF.Cos(MathHelper.ToRadians(-10)), MathF.Sin(MathHelper.ToRadians(-10)));
+            Rock(SmashPoint() + dir * _swipeReach * 1.05f);
+            Rock(new Vector2(rx + 300, 170));
+            Rock(new Vector2(rx + 560, 70));
+        }
+
         // Circle outline made of small square dots
         private void DrawSwipe()
         {
@@ -2027,6 +2064,7 @@ namespace Runner_Game.Screens
             // Ability and weapon icons in the top right (whatever is equipped)
             bool dash = _ability == ItemId.Dash;
             var tray = Hud.TrayAt(viewport.Width);
+            if (!Photo) {  // shortcut: temp, the UI photo leaves the tray out
             Hud.DrawTray(spriteBatch, tray, TransitionAlpha);
             DrawCooldownIcon(_abilityIcon, Hud.TraySlot(tray, 0), dash ? _runner.DashCooldownLeft : _abilityStored > 0 ? 0 : _abilityCooldownLeft, dash ? _runner.DashCooldown : _abilityCooldown, Controls.Label(PlayerAction.Dash), dash ? _runner.DashStored : _abilityStored, dash ? Runner.DashMax : _abilityMax, dash ? _runner.DashRefill : 1 - _abilityCooldownLeft / _abilityCooldown);
             DrawCooldownIcon(_weaponIcon, Hud.TraySlot(tray, 1), _smashCooldownLeft, SmashCooldown, Controls.Label(PlayerAction.Smash), max: _weapon == ItemId.Drill ? 0 : 1);  // the drill's plate shows fuel instead
@@ -2036,6 +2074,7 @@ namespace Runner_Game.Screens
                 var bar = Hud.TrayBar(Hud.TraySlot(tray, 1));  // on the plate under it
                 spriteBatch.Draw(_pixel, new Rectangle(bar.X - 1, bar.Y - 1, bar.Width + 2, bar.Height + 2), Color.Black * 0.7f * TransitionAlpha);
                 spriteBatch.Draw(_pixel, new Rectangle(bar.X, bar.Y, (int)(bar.Width * _fuel / _fuelMax), bar.Height), (_overheated ? Color.OrangeRed : Color.Gold) * TransitionAlpha);
+            }
             }
             // Cave progress bar at the top, one rounded chunk per cave color, a glow rides the front of the fill
             {

@@ -23,7 +23,7 @@ namespace Runner_Game.Screens
         private Gem3D _gem3D;        // the spinning diamond from the caves, next to your gem count
         private Texture2D _button;
         private Texture2D _rockButton;  // Back gets the main menu rock
-        private SpriteFont _backFont;   // the original Pixellari
+        private SpriteFont _backFont, _tabFont;   // the original Pixellari, and bold Arial for the tabs
         private Texture2D[] _icons;   // one per item, same order as Shop.Items
         private Texture2D _pixel;
 
@@ -100,6 +100,7 @@ namespace Runner_Game.Screens
             _button = content.Load<Texture2D>("Images/Menu/button");
             _rockButton = content.Load<Texture2D>("Images/Menu/title_button");
             _backFont = content.Load<SpriteFont>("Fonts/SettingsFont");
+            _tabFont = content.Load<SpriteFont>("Fonts/TabFont");  // plain bold Arial, the pixel font didn't fit the tabs
             _icons = Array.ConvertAll(Shop.Items, item => content.Load<Texture2D>(item.Icon));
             _pixel = new Texture2D(ScreenManager.GraphicsDevice, 1, 1);
             _pixel.SetData(new[] { Color.White });
@@ -312,11 +313,12 @@ namespace Runner_Game.Screens
             var gemsPos = new Vector2(gemBox.X + 34, gemBox.Center.Y - small.MeasureString(gems).Y * GemTextScale / 2);
             spriteBatch.DrawString(small, gems, gemsPos + new Vector2(1, 2), Color.Black * TransitionAlpha, 0f, Vector2.Zero, GemTextScale, SpriteEffects.None, 0f);
             spriteBatch.DrawString(small, gems, gemsPos, Color.Yellow * TransitionAlpha, 0f, Vector2.Zero, GemTextScale, SpriteEffects.None, 0f);
+            Hud.Frame(spriteBatch, new Rectangle(GridX - 30, 44, 554, 436), 14, Color.White * 0.93f * TransitionAlpha);  // dark box behind the shop so the shelves don't fight it
             DrawText("Shop", new Vector2(GridX + 250 - ScreenManager.TitleFont.MeasureString("Shop").X * 0.4f, 4), Color.Yellow, 0.8f, ScreenManager.TitleFont);
 
             // Tabs, the open one is bright
             for (int t = 0; t < TabNames.Length; t++)
-                DrawButton(TabRectangle(t), TabNames[t], t == _tab, _row < 0 && t == _tab ? Color.Yellow : t == _tab ? Color.White : Color.Gray);
+                DrawButton(TabRectangle(t), TabNames[t], t == _tab, _row < 0 && t == _tab ? Color.Yellow : t == _tab ? Color.White : Color.Gray, labelFont: _tabFont);
             // which button flips the tabs, either side of them
             Hud.PadHint(spriteBatch, font, Controls.UsingPad ? "LB" : "A", new Vector2(TabRectangle(0).X - 17, TabRectangle(0).Center.Y), TransitionAlpha);
             Hud.PadHint(spriteBatch, font, Controls.UsingPad ? "RB" : "D", new Vector2(TabRectangle(TabNames.Length - 1).Right + 17, TabRectangle(0).Center.Y), TransitionAlpha);
@@ -527,11 +529,12 @@ namespace Runner_Game.Screens
         }
 
         // Stone button with centered text
-        private void DrawButton(Rectangle rect, string label, bool selected, Color? textColor = null, bool rock = false)
+        private void DrawButton(Rectangle rect, string label, bool selected, Color? textColor = null, bool rock = false, SpriteFont labelFont = null)
         {
-            var font = rock ? _backFont : ScreenManager.MenuFont;
+            var font = labelFont ?? (rock ? _backFont : ScreenManager.MenuFont);
             MenuButton.Draw(ScreenManager.SpriteBatch, rock ? _rockButton : _button, rect, MenuButton.Tint(selected) * TransitionAlpha);
-            float scale = MathF.Min(0.5f, (rect.Width - 14) / font.MeasureString(label).X);  // long names shrink to fit
+            float scale = labelFont != null ? MathF.Min(1f, (rect.Width - 24) / font.MeasureString(label).X)  // the tab font is already small, 1:1 keeps it crisp
+                : MathF.Min(0.5f, (rect.Width - 14) / font.MeasureString(label).X);  // long names shrink to fit
             var size = font.MeasureString(label) * scale;
             DrawText(label, new Vector2(rect.Center.X - size.X / 2, rect.Center.Y - size.Y / 2), textColor ?? (selected ? Color.Yellow : Color.White), scale, font);
         }

@@ -27,7 +27,7 @@ namespace Runner_Game
         private readonly Queue<(float T, Vector2 Home)> _trail = new();
         public bool Ready => _cool <= 0 && _punch <= 0;
 
-        public void Load(ContentManager content) => _sheet = content.Load<Texture2D>("Images/Boss/golem_pet");  // black and red
+        public void Load(ContentManager content) => _sheet = content.Load<Texture2D>("Images/Boss/golem");  // the normal grey golem
 
         /// <summary>
         /// home = the spot beside you it walks back to, target = what it's going for (null = nothing in range).
@@ -62,12 +62,12 @@ namespace Runner_Game
         {
             if (_sheet == null || !_placed) return;
             if (shadow != null)  // little shadow on the floor, fades out while it floats over a hole
-                spriteBatch.Draw(shadow, new Vector2(_pos.X, _ground - 2), null, Color.Black * 0.45f * (1 - _hover) * alpha, 0f, new Vector2(shadow.Width / 2f), new Vector2(30f / shadow.Width, 6f / shadow.Height), SpriteEffects.None, 0f);
+                spriteBatch.Draw(shadow, new Vector2(_pos.X, _ground - 2), null, Color.Black * 0.45f * (1 - _hover) * alpha, 0f, new Vector2(shadow.Width / 2f), new Vector2(17f / shadow.Width, 4f / shadow.Height), SpriteEffects.None, 0f);
             int row, frame;
             if (_punch > 0) { row = RowPunch; frame = Math.Min(6, 3 + (int)((PunchTime - _punch) / 0.05f)); }
             else if (_moving) { row = RowWalk; frame = (int)(_t / 0.07f) % 10; }
             else { row = RowIdle; frame = (int)(_t / 0.15f) % 4; }
-            float scale = runnerHeight * 0.48f / 46f;  // the art is 46px tall, about half your height
+            float scale = runnerHeight * 0.264f / 46f;  // the art is 46px tall, about a quarter of your height
             spriteBatch.Draw(_sheet, _pos, new Rectangle(frame * Cell, row * Cell, Cell, Cell), Color.White * alpha, 0f, new Vector2(50, 70), scale,
                 _faceLeft ? SpriteEffects.FlipHorizontally : SpriteEffects.None, 0f);
         }

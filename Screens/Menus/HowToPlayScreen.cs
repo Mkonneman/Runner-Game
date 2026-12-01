@@ -7,17 +7,17 @@ using Runner_Game.StateManagement;
 namespace Runner_Game.Screens
 {
     /// <summary>
-    /// How to play popup over the title, a slideshow with a picture and some text on each slide
+    /// How to play, one full screen styled like settings: every topic listed on the left, the picked one's picture and text on the right
     /// </summary>
     public class HowToPlayScreen : GameScreen
     {
         private Texture2D _pixel;
-        private Texture2D _button, _card;
+        private Texture2D _button;
         private SpriteFont _arial;  // plain Arial for the slide text, easier to read than the pixel font
         private MouseState _lastMouse;
 
         // Pictures pulled straight from the game art
-        private Texture2D _player, _wallStone, _rock, _spike, _shopIcon, _gem, _dashIcon, _smashIcon, _door, _golem, _golemRage, _boulder, _glow, _icicle, _vines, _mushroom;
+        private Texture2D _player, _wallStone, _rock, _spike, _shopIcon, _gem, _dashIcon, _smashIcon, _golem, _golemRage, _boulder, _glow, _icicle, _vines, _mushroom;
         private static readonly Rectangle SpikeSource = new Rectangle(27, 0, 74, 80); // same crop as the game uses
 
         // Each slide: title, a one line summary under it, then the text
@@ -28,10 +28,10 @@ namespace Runner_Game.Screens
             ("Walls", "One touch and the run is over", new[] { "A red [!] flashes on the right", "just before a wall slides in", "", "Touching one [kills] you", "", "{Smash} it to rubble", "before you reach it" }),
             ("Falling Rocks", "Look up!", new[] { "Rocks drop from the ceiling", "and [hurt] if they land on you", "", "Get under one and {Smash}", "it for bonus points" }),
             ("Spikes", "Watch your feet", new[] { "Crystal spikes slide along", "the floor and [hurt a lot]", "", "{Jump} over them, or smash", "them if you're quick" }),
+            ("Combos", "Keep breaking, keep scoring", new[] { "Smash things back to back", "", "Every [4] breaks adds [x0.5]", "to your points, up to [x3]", "", "Getting hit or going [6s]", "without a break resets it" }),
             ("The Caves", "Pick where to go on the Map", new[] { "[Blue], [ember], [moss],", "then [the Void]", "", "Each cave ends in a [boss],", "beat it to open the next", "", "Checkpoints you reach can", "be picked on the map too" }),
             ("Cave Tricks", "Every cave has its own", new[] { "[Blue]: icicles drop when", "you run under them", "", "[Orange]: crystals hang from", "the roof, don't jump into them", "", "[Green]: vines grab you,", "mushrooms launch you" }),
             ("Vine Swing", "Some pits are too wide to jump", new[] { "Jump toward the vine and", "press {Jump} again near", "the end to grab it", "", "He lets go on the far side,", "or press {Jump} to jump off early" }),
-            ("Combos", "Keep breaking, keep scoring", new[] { "Smash things back to back", "", "Every [4] breaks adds [x0.5]", "to your points, up to [x3]", "", "Getting hit or going [6s]", "without a break resets it" }),
             ("The Hallway", "No weapons in the hallway", new[] { "Boulders roll down the", "narrow stone hallway", "", "Hold {Smash} to crouch", "in the dips and let", "them roll over you" }),
             ("Stone Golem", "The boss of the Void", new[] { "{Smash} him to drain his", "health, but don't run into him", "", "Break his [fists] and the", "[walls] he summons", "", "Jump his [eye laser]", "as it sweeps the floor" }),
             ("Golem Shields", "Sometimes hits just bounce off", new[] { "When he curls up or his", "crystals glow [blue],", "he can't be hurt", "", "[Blinking marks] on the floor", "show where rocks will land" }),
@@ -39,19 +39,34 @@ namespace Runner_Game.Screens
             ("The Shop", "Spend your gems", new[] { "Every [10 points] = [1 gem]", "", "Buy and upgrade weapons,", "abilities, augments, health", "", "Upgrades climb the rarity", "colors, [red] is legendary" }),
             ("Gear & Skins", "Dress for the run", new[] { "Equip a weapon, ability,", "armor and skin in [Gear]", "", "Drag an item onto a slot", "to wear it", "", "Every skin has its", "own sparkles" }),
         };
+        private static readonly (string Name, int Count)[] Groups = { ("Basics", 5), ("Caves", 4), ("Bosses", 3), ("Shop & Gear", 2) };  // the slides above in order
         private int _slide;
         private float _time;  // drives the little animations on the pictures
 
-        private static readonly Rectangle Panel = new Rectangle(132, 12, 590, 456);
-        private static readonly Rectangle PrevButton = new Rectangle(177, 404, 60, 44);
-        private static readonly Rectangle NextButton = new Rectangle(617, 404, 60, 44);
-        private static readonly Rectangle BackButton = new Rectangle(367, 404, 120, 44);
-        private static readonly Rectangle PictureBox = new Rectangle(177, 116, 230, 262);
-        private const int TextX = 430, LineH = 30, GapH = 12;
+        private static readonly Rectangle Panel = new Rectangle(8, 4, 838, 472);  // same crystal frame as settings
+        private static readonly Rectangle BackButton = new Rectangle(492, 400, 120, 40);
+        private static readonly Rectangle PictureBox = new Rectangle(296, 118, 230, 262);
+        private const int ListX = 40, ListW = 226, ListY = 70, HeaderH = 24, RowH = 19;
+        private const int TextX = 544, LineH = 30, GapH = 12;
+        private SpriteFont _listFont;
 
-        public HowToPlayScreen()
+        // A topic's row in the list (each group gets a gold header above its rows)
+        private static Rectangle RowRectangle(int slide)
         {
-            // Popup so the title stays visible behind it
+            int y = ListY, first = 0;
+            foreach (var (_, count) in Groups)
+            {
+                y += HeaderH;
+                if (slide < first + count) return new Rectangle(ListX, y + (slide - first) * RowH, ListW, RowH);
+                y += count * RowH; first += count;
+            }
+            return Rectangle.Empty;
+        }
+
+        public HowToPlayScreen(int slide = 0)
+        {
+            _slide = slide;  // the screenshot tour opens other topics
+            // Popup underneath, it just covers the title
             IsPopup = true;
             TransitionOnTime = TimeSpan.FromSeconds(0.2);
             TransitionOffTime = TimeSpan.FromSeconds(0.2);
@@ -64,10 +79,9 @@ namespace Runner_Game.Screens
             var content = ScreenManager.Game.Content;
             _button = content.Load<Texture2D>("Images/Menu/button");  // same stone button as the title
             _arial = content.Load<SpriteFont>("Fonts/PunFont");
-            _card = content.Load<Texture2D>("Images/Shop/item_card");  // crystal card behind the picture, same as the shop
+            _listFont = content.Load<SpriteFont>("Fonts/SettingsFont");  // same font as the settings rows
 
             _player = content.Load<Texture2D>(Shop.SkinFolder(Shop.Equipped(Slot.Skin)) + "/run");  // whatever skin you're wearing
-            _door = content.Load<Texture2D>("Images/Gameplay/door");
             _golem = content.Load<Texture2D>("Images/Boss/golem_dark");
             _golemRage = content.Load<Texture2D>("Images/Boss/golem_rage_dark");
             _boulder = content.Load<Texture2D>("Images/Arena/boulder");
@@ -97,19 +111,16 @@ namespace Runner_Game.Screens
         {
             var mouse = VirtualMouse.GetState();
             bool click = mouse.LeftButton == ButtonState.Pressed && _lastMouse.LeftButton == ButtonState.Released;
+
+            // Up / Down (or Left / Right) picks a topic, hovering one picks it too, Enter / Esc / Back closes
+            int was = _slide;
+            if (input.IsNewKeyPress(Keys.Up) || input.IsNewKeyPress(Keys.W) || input.IsNewKeyPress(Keys.Left) || input.IsNewKeyPress(Keys.A)) _slide = Math.Max(0, _slide - 1);
+            if (input.IsNewKeyPress(Keys.Down) || input.IsNewKeyPress(Keys.S) || input.IsNewKeyPress(Keys.Right) || input.IsNewKeyPress(Keys.D)) _slide = Math.Min(Slides.Length - 1, _slide + 1);
+            for (int i = 0; i < Slides.Length; i++)
+                if (mouse.Position != _lastMouse.Position && RowRectangle(i).Contains(mouse.Position)) _slide = i;
             _lastMouse = mouse;
-
-            // Left / Right flip slides, Enter goes forward (and closes on the last one)
-            bool next = input.IsNewKeyPress(Keys.Right) || input.IsNewKeyPress(Keys.D) || input.IsNewKeyPress(Keys.Enter) || input.IsNewKeyPress(Keys.Space) || (click && NextButton.Contains(mouse.Position));
-            bool prev = input.IsNewKeyPress(Keys.Left) || input.IsNewKeyPress(Keys.A) || (click && PrevButton.Contains(mouse.Position));
-            bool back = input.IsNewKeyPress(Keys.Escape) || input.IsNewButtonPress(Buttons.Back) || (click && BackButton.Contains(mouse.Position));
-
-            if (prev && _slide > 0) { _slide--; Sfx.UiMove(); }
-            if (next)
-            {
-                if (_slide == Slides.Length - 1) back = true;
-                else { _slide++; Sfx.UiPick(); }
-            }
+            if (_slide != was) Sfx.UiMove();
+            bool back = input.IsNewKeyPress(Keys.Escape) || input.IsNewButtonPress(Buttons.Back) || input.IsNewKeyPress(Keys.Enter) || (click && BackButton.Contains(mouse.Position));
             if (back) { Sfx.UiBack(); ExitScreen(); }
         }
 
@@ -123,16 +134,43 @@ namespace Runner_Game.Screens
             // PointClamp so the pixel art pictures stay sharp
             spriteBatch.Begin(samplerState: SamplerState.PointClamp);
 
-            // Darken the title, crystal panel over it, title with a thin line under it
-            spriteBatch.Draw(_pixel, new Rectangle(0, 0, viewport.Width, viewport.Height), Color.Black * 0.55f * TransitionAlpha);
+            // Dark over the title, then the crystal frame and the big title, same as settings
+            spriteBatch.Draw(_pixel, new Rectangle(0, 0, viewport.Width, viewport.Height), Color.Black * 0.75f * TransitionAlpha);
             Hud.Frame(spriteBatch, Panel, 20, Color.White * TransitionAlpha);
-            DrawText(title, new Vector2(427 - ScreenManager.TitleFont.MeasureString(title).X * 0.4f, 32), Color.Yellow, 0.8f, ScreenManager.TitleFont);
+            DrawText("How to Play", new Vector2(427 - ScreenManager.TitleFont.MeasureString("How to Play").X * 0.35f, 20), Color.Yellow, 0.7f, ScreenManager.TitleFont);
+
+            // Topic list: gold group headers with a line, rows like the settings rows (green behind the picked one)
+            int first = 0;
+            foreach (var (name, count) in Groups)
+            {
+                var top = RowRectangle(first);
+                DrawText(name, new Vector2(ListX + 4, top.Y - HeaderH + 3), Color.Gold, 0.44f, _listFont);
+                spriteBatch.Draw(_pixel, new Rectangle(ListX, top.Y - 3, ListW, 2), Color.Gold * 0.5f * TransitionAlpha);
+                first += count;
+            }
+            for (int i = 0; i < Slides.Length; i++)
+            {
+                var row = RowRectangle(i);
+                if (i == _slide) spriteBatch.Draw(_pixel, row, new Color(30, 90, 60) * 0.85f * TransitionAlpha);
+                DrawText(Slides[i].Title, new Vector2(row.X + 10, row.Y + 3), i == _slide ? Color.Yellow : Color.White, 0.38f, _listFont);
+            }
+            spriteBatch.Draw(_pixel, new Rectangle(282, 70, 2, 370), Color.Gold * 0.3f * TransitionAlpha);  // splits the list from the topic
+
+            // The picked topic: its name, the one liner, a thin line
+            const float Mid = 555;  // middle of the right side
+            DrawText(title, new Vector2(Mid - ScreenManager.MenuFont.MeasureString(title).X * 0.3f, 62), Color.Yellow, 0.6f);
             float tagW = _arial.MeasureString(tag).X;
-            DrawText(tag, new Vector2(427 - tagW / 2, 80), new Color(150, 220, 255), 1f, _arial);
-            spriteBatch.Draw(_pixel, new Rectangle(190, 106, 474, 1), Color.Cyan * 0.35f * TransitionAlpha);
+            DrawText(tag, new Vector2(Mid - tagW / 2, 88), new Color(150, 220, 255), 1f, _arial);
+            spriteBatch.Draw(_pixel, new Rectangle(300, 112, 510, 1), Color.Cyan * 0.35f * TransitionAlpha);
 
             // Picture on a crystal card on the left, text centered up and down next to it
-            spriteBatch.Draw(_card, PictureBox, Color.White * TransitionAlpha);
+            // Plain dark square with a thin line around it
+            spriteBatch.Draw(_pixel, PictureBox, new Color(12, 22, 44) * TransitionAlpha);
+            var edge = Color.Cyan * 0.5f * TransitionAlpha;
+            spriteBatch.Draw(_pixel, new Rectangle(PictureBox.X, PictureBox.Y, PictureBox.Width, 2), edge);
+            spriteBatch.Draw(_pixel, new Rectangle(PictureBox.X, PictureBox.Bottom - 2, PictureBox.Width, 2), edge);
+            spriteBatch.Draw(_pixel, new Rectangle(PictureBox.X, PictureBox.Y, 2, PictureBox.Height), edge);
+            spriteBatch.Draw(_pixel, new Rectangle(PictureBox.Right - 2, PictureBox.Y, 2, PictureBox.Height), edge);
             DrawPicture(spriteBatch);
             int height = 0;
             foreach (var line in lines) height += line == "" ? GapH : LineH;
@@ -140,18 +178,11 @@ namespace Runner_Game.Screens
             foreach (var line in lines)
             {
                 if (line == "") { y += GapH; continue; }
-                DrawRich(line, TextX, y, Panel.Right - 34 - TextX);
+                DrawRich(line, TextX, y, Panel.Right - 36 - TextX);
                 y += LineH;
             }
 
-            // Round dots so you know which slide you're on, the current one is bigger and gold
-            for (int i = 0; i < Slides.Length; i++)
-                Hud.Dot(spriteBatch, new Vector2(427 - (Slides.Length - 1) * 9 + i * 18, 390), i == _slide ? 9 : 6, (i == _slide ? Color.Gold : Color.Gray * 0.7f) * TransitionAlpha);
-
-            // < Back > buttons
-            DrawButton(PrevButton, "<", _slide > 0, mouse);
             DrawButton(BackButton, "Back", true, mouse);
-            DrawButton(NextButton, _slide == Slides.Length - 1 ? "OK" : ">", true, mouse);
 
             spriteBatch.End();
         }
@@ -185,8 +216,7 @@ namespace Runner_Game.Screens
                     spriteBatch.Draw(_spike, new Vector2(center.X, PictureBox.Bottom - 40), SpikeSource, new Color(150, 200, 255) * TransitionAlpha, 0f, new Vector2(SpikeSource.Width / 2f, SpikeSource.Height), 2.5f, SpriteEffects.None, 0f);
                     break;
                 case "The Caves":
-                    // The door at the end of the green cave
-                    spriteBatch.Draw(_door, new Rectangle(PictureBox.X + 43, PictureBox.Y + 30, 144, 185), new Rectangle(0, 0, _door.Width / 6, _door.Height), new Color(62, 62, 68) * TransitionAlpha);  // same dark grey as in the cave
+                    DrawCheckpoint(spriteBatch);
                     break;
                 case "Cave Tricks":
                     // Icicle hanging and wobbling, the vine clump, a mushroom squashing
@@ -198,13 +228,14 @@ namespace Runner_Game.Screens
                     break;
                 case "Vine Swing":
                     // The swing vine going back and forth with him hanging off the end
-                    var anchor = new Vector2(center.X, PictureBox.Y + 20);
+                    // Clump hangs inside the box, he hangs by the top of his head off the rope tip (like in the cave)
+                    var anchor = new Vector2(center.X, PictureBox.Y + 58);
                     float swing = MathF.Sin(_time * 2.2f) * 0.6f;
-                    var tip = anchor + new Vector2(MathF.Sin(swing), MathF.Cos(swing)) * 150;
+                    var tip = anchor + new Vector2(MathF.Sin(swing), MathF.Cos(swing)) * 110;
                     Line(spriteBatch, anchor, tip, 7, new Color(10, 30, 12));
                     Line(spriteBatch, anchor, tip, 4, new Color(70, 190, 60));
-                    spriteBatch.Draw(_player, tip + new Vector2(0, 90), new Rectangle(0, 0, 56, 37), new Color(185, 205, 255) * TransitionAlpha, swing * -0.5f, new Vector2(28, 37), 2.6f, SpriteEffects.None, 0f);
-                    spriteBatch.Draw(_vines, anchor - new Vector2(0, 30), null, fade, 0f, new Vector2(_vines.Width / 2f, 0), 0.6f, SpriteEffects.None, 0f);
+                    spriteBatch.Draw(_player, tip, new Rectangle(0, 0, 56, 37), new Color(185, 205, 255) * TransitionAlpha, -swing * 0.5f, new Vector2(30, 7), 2.3f, SpriteEffects.None, 0f);  // (30, 7) = top of his head in the frame
+                    spriteBatch.Draw(_vines, new Vector2(anchor.X, PictureBox.Y + 6), null, fade, 0f, new Vector2(_vines.Width / 2f, 0), 0.6f, SpriteEffects.None, 0f);
                     break;
                 case "Combos":
                     // The combo meter climbing x1.5 to x3 over and over, same pips and colors as the HUD
@@ -259,6 +290,42 @@ namespace Runner_Game.Screens
                     }
                     break;
             }
+        }
+
+        // A checkpoint flag getting reached: grey flag low on the pole, he runs past, it shoots up and turns gold with sparkles. Loops every 3s
+        private void DrawCheckpoint(SpriteBatch spriteBatch)
+        {
+            float t = _time % 3f, rise = MathHelper.Clamp((t - 0.9f) / 0.4f, 0, 1);
+            rise = 1 - (1 - rise) * (1 - rise);  // eases to the top
+            var foot = new Vector2(PictureBox.Center.X + 20, PictureBox.Bottom - 24);
+            spriteBatch.Draw(_pixel, new Rectangle(PictureBox.X + 12, (int)foot.Y, PictureBox.Width - 24, 3), new Color(60, 80, 120) * TransitionAlpha);  // ground
+            spriteBatch.Draw(_pixel, new Rectangle((int)foot.X - 3, (int)foot.Y - 190, 6, 190), new Color(60, 60, 72) * TransitionAlpha);  // pole
+            spriteBatch.Draw(_pixel, new Rectangle((int)foot.X - 6, (int)foot.Y - 196, 12, 8), new Color(150, 150, 165) * TransitionAlpha);  // cap
+            var cloth = Color.Lerp(new Color(110, 110, 120), Color.Gold, rise);
+            float top = foot.Y - 70 - rise * 116;
+            for (int col = 0; col < 56; col += 4)  // waves harder once it's up
+            {
+                float wave = MathF.Sin(_time * 8 - col * 0.15f) * (1 + 3 * rise) * col / 56;
+                spriteBatch.Draw(_pixel, new Rectangle((int)foot.X + 3 + col, (int)(top + wave), 4, 34), Color.Lerp(cloth, Color.Black, 0.15f + 0.12f * MathF.Sin(_time * 8 - col * 0.15f)) * TransitionAlpha);
+            }
+            if (rise >= 1)  // sparkles fly off and the banner pops
+            {
+                float after = t - 1.3f;
+                for (int k = 0; k < 10; k++)
+                {
+                    float a = k * MathHelper.TwoPi / 10, d = 20 + after * 70;
+                    var p = new Vector2(foot.X + 30, top + 17) + new Vector2(MathF.Cos(a), MathF.Sin(a)) * d;
+                    spriteBatch.Draw(_pixel, new Rectangle((int)p.X - 2, (int)p.Y - 2, 4, 4), new Color(255, 230, 120) * MathF.Max(0, 1 - after / 1.2f) * TransitionAlpha);
+                }
+                float pop = MathF.Min(1, after * 5);
+                var font = ScreenManager.MenuFont;
+                float s = 0.5f * (0.6f + 0.4f * pop);
+                DrawText("Checkpoint!", new Vector2(PictureBox.Center.X - font.MeasureString("Checkpoint!").X * s / 2, PictureBox.Y + 10), Color.Gold * pop, s);
+            }
+            // him running past the pole
+            float run = MathHelper.Clamp(t / 1.4f, 0, 1);
+            int frame = (int)(_time / 0.08f) % 8;
+            spriteBatch.Draw(_player, new Vector2(MathHelper.Lerp(PictureBox.X + 30, PictureBox.Right - 30, run), foot.Y), new Rectangle(frame * 56, 0, 56, 37), new Color(185, 205, 255) * MathF.Min(1, (1 - run) * 5) * TransitionAlpha, 0f, new Vector2(28, 34), 2f, SpriteEffects.None, 0f);
         }
 
         private void Line(SpriteBatch spriteBatch, Vector2 from, Vector2 to, float thick, Color color)

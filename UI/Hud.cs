@@ -16,7 +16,12 @@ namespace Runner_Game
         public static void Load(Microsoft.Xna.Framework.Content.ContentManager content)
         {
             _panel = content.Load<Texture2D>("Images/Menu/upgrade_panel");
-            _pad = content.Load<Texture2D>("Images/HUD/pad_buttons");
+            _keys = content.Load<Texture2D>("Images/HUD/key_prompts");
+            var px = new Color[_keys.Width * _keys.Height];  // all white copy of the sheet, drawn around each key as its outline
+            _keys.GetData(px);
+            for (int i = 0; i < px.Length; i++) px[i] = new Color(px[i].A, px[i].A, px[i].A, px[i].A);
+            _keysWhite = new Texture2D(_keys.GraphicsDevice, _keys.Width, _keys.Height);
+            _keysWhite.SetData(px);
             _tray = content.Load<Texture2D>("Images/HUD/ability_tray");
             _keyFont = content.Load<SpriteFont>("Fonts/KeyFont");  // plain bold Arial, the pixel fonts mush up this small
         }
@@ -26,14 +31,13 @@ namespace Runner_Game
         private static SpriteFont _keyFont;  // every key / button prompt uses this one
         public const int TrayIcon = 40;      // buttons in the tray are this big
         public static Vector2 TrayAt(int screenWidth) => new Vector2(screenWidth - (_tray?.Width ?? 138) - 2, 2);  // snug in the top right corner
-        public static Vector2 TraySlot(Vector2 tray, int slot) => tray + new Vector2(slot == 0 ? 20 : 77, 16);
+        public static Vector2 TraySlot(Vector2 tray, int slot) => tray + new Vector2(slot == 0 ? 22 : 78, 22);  // centered in the tray art's two windows
         public static void DrawTray(SpriteBatch spriteBatch, Vector2 tray, float alpha)
         {
             if (_tray != null) spriteBatch.Draw(_tray, tray, new Color(120, 120, 135) * alpha);  // tinted darker so the buttons pop
         }
 
         // ---- Button icons. Keyboard keys are little square keycaps, pad buttons look like the pad you're holding
-        private static Texture2D _px;
 
         // PlayStation pads get the shapes and L1 / R2 names, everything else gets the Xbox letters
         public static bool PlayStation
@@ -46,143 +50,130 @@ namespace Runner_Game
             }
         }
 
-        // Controller button art (one sheet), PlayStation uses the blank shapes with its own label drawn on
-        private static Texture2D _pad;
-        private static readonly Dictionary<string, Rectangle> PadArt = new()
+        // Every key and pad button comes off one 16px sheet (NedoKontent Wooden Controls, tinted dark blue)
+        private static Texture2D _keys, _keysWhite;
+        private static readonly Dictionary<string, Rectangle> KeyArt = new()
         {
-            ["Y"] = new(4, 4, 46, 47),
-            ["X"] = new(54, 4, 46, 47),
-            ["A"] = new(104, 4, 46, 47),
-            ["B"] = new(154, 4, 47, 47),
-            ["L3"] = new(205, 4, 52, 52),
-            ["R3"] = new(261, 4, 52, 52),
-            ["LT"] = new(317, 4, 35, 45),
-            ["RT"] = new(356, 4, 35, 45),
-            ["View"] = new(395, 4, 44, 44),
-            ["Menu"] = new(443, 4, 46, 45),
-            ["LB"] = new(493, 4, 56, 28),
-            ["RB"] = new(553, 4, 60, 30),
-            ["Up"] = new(617, 4, 44, 44),
-            ["Down"] = new(665, 4, 44, 44),
-            ["Left"] = new(713, 4, 44, 44),
-            ["Right"] = new(761, 4, 44, 44),
-            ["Face"] = new(809, 4, 46, 47),
-            ["Bumper"] = new(859, 4, 56, 28),
-            ["Trigger"] = new(919, 4, 35, 45)
+            ["Left"] = new(16, 32, 16, 16), ["Right"] = new(32, 32, 16, 16), ["Up"] = new(16, 48, 16, 16), ["Down"] = new(32, 48, 16, 16),
+            ["PS_A"] = new(16, 80, 16, 16), ["PS_Y"] = new(32, 80, 16, 16), ["PS_X"] = new(16, 96, 16, 16), ["PS_B"] = new(32, 96, 16, 16),
+            ["X"] = new(16, 112, 16, 16), ["Y"] = new(32, 112, 16, 16), ["B"] = new(16, 128, 16, 16), ["A"] = new(32, 128, 16, 16),
+            ["L1"] = new(16, 144, 32, 16), ["R1"] = new(16, 160, 32, 16), ["L2"] = new(16, 176, 32, 16), ["R2"] = new(16, 192, 32, 16),
+            ["DLeft"] = new(16, 208, 16, 16), ["DRight"] = new(32, 208, 16, 16), ["DUp"] = new(16, 224, 16, 16), ["DDown"] = new(32, 224, 16, 16),
+            ["Back"] = new(96, 80, 31, 16), ["Start"] = new(96, 96, 31, 16), ["Space"] = new(96, 112, 31, 16), ["Escape"] = new(96, 128, 31, 16),
+            ["Tab"] = new(96, 144, 31, 16), ["Alt"] = new(96, 160, 31, 16), ["Shift"] = new(96, 176, 31, 16),
+            ["L3"] = new(193, 208, 13, 16), ["R3"] = new(193, 240, 13, 16),
+            ["Blank"] = new(256, 80, 16, 16), ["BlankWide"] = new(176, 80, 31, 16),
         };
-        private static string PadArtName(string label) => label switch
+        private static Rectangle? KeyboardArt(string label) => label switch
         {
-            "A" or "B" or "X" or "Y" => PlayStation ? "Face" : label,
-            "LB" or "RB" => PlayStation ? "Bumper" : label,
-            "LT" or "RT" => PlayStation ? "Trigger" : label,
-            "LS" => "L3", "RS" => "R3", "L3" or "R3" or "Up" or "Down" or "Left" or "Right" => label,
-            "Start" => "Menu", "Back" => "View",
+            "Up" or "Down" or "Left" or "Right" => KeyArt[label],
+            _ => null,  // the rest are blank keys with the name in white (the sheet's 6px letters were too small to read)
+        };
+        private static Rectangle? PadArt(string label) => label switch
+        {
+            "A" or "B" or "X" or "Y" => KeyArt[(PlayStation ? "PS_" : "") + label],
+            "LS" or "L3" => KeyArt["L3"], "RS" or "R3" => KeyArt["R3"],  // bumpers, triggers, Start / Back get blank keys with white names
+            "Up" or "Down" or "Left" or "Right" => KeyArt["D" + label],
             _ => null,
         };
-        private static float PadScale(Rectangle src, float h) => h / MathF.Max(src.Height, 36);  // keeps the sheet's sizes, bumpers come out shorter than buttons
 
         // Xbox name -> what this pad calls it
         public static string PadLabel(string label) => !PlayStation ? label : label switch { "LB" => "L1", "RB" => "R1", "LT" => "L2", "RT" => "R2", "Start" => "Options", _ => label };
 
-        private static bool Face(string label) => Controls.UsingPad && label is "A" or "B" or "X" or "Y";
-        private static float KeyTextScale(SpriteFont font, float h) => h * 0.62f / (_keyFont ?? font).MeasureString("A").Y;
+        private static float KeyTextScale(SpriteFont font, float h) => h * 0.55f / (_keyFont ?? font).MeasureString("A").Y;
 
-        // How wide a button icon is at this height (square unless the name is long, like Shift)
-        private static bool ArrowName(string label) => label is "Up" or "Down" or "Left" or "Right";
-        public static float KeyCapWidth(SpriteFont font, string label, float h) => ArrowName(label) ? h : MathF.Max(h, (_keyFont ?? font).MeasureString(label).X * KeyTextScale(font, h) + 10);
+        // How wide a button icon is at this height (art keeps its shape, blank keys grow to fit the name)
+        private static float ArtWidth(Rectangle? art, string text, SpriteFont font, float h) =>
+            art is Rectangle r ? r.Width * h / 16
+            : text.Length <= 1 ? h
+            : MathF.Max(h * 31 / 16, (_keyFont ?? font).MeasureString(text).X * KeyTextScale(font, h) + h * 0.8f);
+        public static float KeyCapWidth(SpriteFont font, string label, float h) => ArtWidth(KeyboardArt(label), label, font, h);
         public static float KeyWidth(SpriteFont font, string label, float h) =>
-            !Controls.UsingPad ? KeyCapWidth(font, label, h)
-            : _pad != null && PadArtName(label) is string art ? PadArt[art].Width * PadScale(PadArt[art], h)
-            : Face(label) ? h
-            : MathF.Max(h, (_keyFont ?? font).MeasureString(PadLabel(label)).X * KeyTextScale(font, h) + 10);
+            !Controls.UsingPad ? KeyCapWidth(font, label, h) : ArtWidth(PadArt(label), PadLabel(label), font, h);
 
         public static void Key(SpriteBatch spriteBatch, SpriteFont font, string label, Vector2 center, float alpha, float h = 18)
         {
-            font = _keyFont ?? font;
-            Make(spriteBatch.GraphicsDevice);
-            if (_px == null) { _px = new Texture2D(spriteBatch.GraphicsDevice, 1, 1); _px.SetData(new[] { Color.White }); }
-            float w = KeyWidth(font, label, h), ts = KeyTextScale(font, h);
-            var box = new Rectangle((int)(center.X - w / 2), (int)(center.Y - h / 2), (int)w, (int)h);
-            void Text(string t, Color c)
-            {
-                var size = font.MeasureString(t) * ts;
-                spriteBatch.DrawString(font, t, new Vector2(center.X - size.X / 2, center.Y - size.Y / 2), c * alpha, 0f, Vector2.Zero, ts, SpriteEffects.None, 0f);
-            }
-            if (!Controls.UsingPad) { KeyCap(spriteBatch, font, label, center, alpha, h); return; }
-            string art = _pad == null ? null : PadArtName(label);
-            if (art != null)
-            {
-                var src = PadArt[art]; float s = PadScale(src, h);
-                var flip = PlayStation && label is "RB" or "RT" ? SpriteEffects.FlipHorizontally : SpriteEffects.None;  // blank right shoulder = mirrored left
-                spriteBatch.Draw(_pad, center, src, Color.White * alpha, 0f, src.Size.ToVector2() / 2, s, flip, 0f);
-                if (art is "Bumper" or "Trigger")  // L1 / R2 written where the Xbox letters sit
-                {
-                    var t = PadLabel(label); float k = ts * (art == "Trigger" ? 0.62f : 0.8f); var size = font.MeasureString(t) * k;
-                    var at = center + new Vector2(0, art == "Trigger" ? src.Height * s * 0.18f : 0);
-                    spriteBatch.DrawString(font, t, at - size / 2, Color.White * alpha, 0f, Vector2.Zero, k, SpriteEffects.None, 0f);
-                }
-                if (art != "Face") return;  // PlayStation face buttons get their shape drawn on below
-            }
-            if (!Face(label))  // triggers, d-pad: a pill with the name
-            {
-                Pill(spriteBatch, new Rectangle(box.X - 1, box.Y - 1, box.Width + 2, box.Height + 2), Color.White * 0.8f * alpha);
-                Pill(spriteBatch, box, new Color(20, 24, 36) * alpha);
-                Text(PadLabel(label), Color.White);
-                return;
-            }
-            // face button: round, dark, with the letter (Xbox) or shape (PlayStation) in its color
-            if (art == null)
-            {
-                Pill(spriteBatch, new Rectangle(box.X - 1, box.Y - 1, box.Width + 2, box.Height + 2), Color.White * 0.75f * alpha);
-                Pill(spriteBatch, box, new Color(22, 24, 32) * alpha);
-            }
-            if (!PlayStation)
-            {
-                var c = label switch { "A" => new Color(110, 220, 90), "B" => new Color(240, 80, 70), "X" => new Color(80, 150, 255), _ => new Color(250, 210, 60) };
-                Text(label, c);
-                return;
-            }
-            float r = h * 0.26f;
-            void Line(Vector2 a, Vector2 b, Color c) => spriteBatch.Draw(_px, a, null, c * alpha, MathF.Atan2(b.Y - a.Y, b.X - a.X), new Vector2(0, 0.5f), new Vector2(Vector2.Distance(a, b), 2f), SpriteEffects.None, 0f);
-            switch (label)
-            {
-                case "A":  // cross
-                    { var c = new Color(120, 170, 255); Line(center + new Vector2(-r, -r), center + new Vector2(r, r), c); Line(center + new Vector2(-r, r), center + new Vector2(r, -r), c); break; }
-                case "B":  // circle
-                    { var c = new Color(240, 90, 90); for (int k = 0; k < 16; k++) Line(center + r * new Vector2(MathF.Cos(k * MathHelper.TwoPi / 16), MathF.Sin(k * MathHelper.TwoPi / 16)), center + r * new Vector2(MathF.Cos((k + 1) * MathHelper.TwoPi / 16), MathF.Sin((k + 1) * MathHelper.TwoPi / 16)), c); break; }
-                case "X":  // square
-                    { var c = new Color(240, 130, 200); var p = new[] { new Vector2(-r, -r), new Vector2(r, -r), new Vector2(r, r), new Vector2(-r, r) }; for (int k = 0; k < 4; k++) Line(center + p[k], center + p[(k + 1) % 4], c); break; }
-                default:   // triangle
-                    { var c = new Color(90, 220, 170); var p = new[] { new Vector2(0, -r * 1.1f), new Vector2(r * 1.05f, r * 0.75f), new Vector2(-r * 1.05f, r * 0.75f) }; for (int k = 0; k < 3; k++) Line(center + p[k], center + p[(k + 1) % 3], c); break; }
-            }
+            if (!Controls.UsingPad) KeyCap(spriteBatch, font, label, center, alpha, h);
+            else DrawKey(spriteBatch, font, PadArt(label), PadLabel(label), center, alpha, h, Held(label, true));
         }
 
-        // Keyboard key: dark rim, light face, thicker shade along the bottom, arrows drawn as arrows
-        public static void KeyCap(SpriteBatch spriteBatch, SpriteFont font, string label, Vector2 center, float alpha, float h = 18)
+        // Always the pad's button art, even on keyboard (the controls screen shows both)
+        public static void PadKey(SpriteBatch spriteBatch, SpriteFont font, string label, Vector2 center, float alpha, float h = 18) =>
+            DrawKey(spriteBatch, font, PadArt(label), PadLabel(label), center, alpha, h, Held(label, true));
+        public static float PadKeyWidth(SpriteFont font, string label, float h) => ArtWidth(PadArt(label), PadLabel(label), font, h);
+
+        // Keyboard key
+        public static void KeyCap(SpriteBatch spriteBatch, SpriteFont font, string label, Vector2 center, float alpha, float h = 18) =>
+            DrawKey(spriteBatch, font, KeyboardArt(label), label, center, alpha, h, Held(label, false));
+
+        // Is that key / pad button down right now (the icon squishes while it is)
+        private static bool Held(string label, bool pad)
+        {
+            if (!pad)
+            {
+                foreach (var k in Microsoft.Xna.Framework.Input.Keyboard.GetState().GetPressedKeys())
+                    if (Controls.KeyName(k) == label || (label == "Esc" && k == Microsoft.Xna.Framework.Input.Keys.Escape)) return true;
+                return false;
+            }
+            var b = label switch
+            {
+                "A" => Microsoft.Xna.Framework.Input.Buttons.A, "B" => Microsoft.Xna.Framework.Input.Buttons.B, "X" => Microsoft.Xna.Framework.Input.Buttons.X, "Y" => Microsoft.Xna.Framework.Input.Buttons.Y,
+                "LB" => Microsoft.Xna.Framework.Input.Buttons.LeftShoulder, "RB" => Microsoft.Xna.Framework.Input.Buttons.RightShoulder,
+                "LT" => Microsoft.Xna.Framework.Input.Buttons.LeftTrigger, "RT" => Microsoft.Xna.Framework.Input.Buttons.RightTrigger,
+                "Start" => Microsoft.Xna.Framework.Input.Buttons.Start, "Back" => Microsoft.Xna.Framework.Input.Buttons.Back,
+                "LS" => Microsoft.Xna.Framework.Input.Buttons.LeftStick, "RS" => Microsoft.Xna.Framework.Input.Buttons.RightStick,
+                "Up" => Microsoft.Xna.Framework.Input.Buttons.DPadUp, "Down" => Microsoft.Xna.Framework.Input.Buttons.DPadDown,
+                "Left" => Microsoft.Xna.Framework.Input.Buttons.DPadLeft, "Right" => Microsoft.Xna.Framework.Input.Buttons.DPadRight,
+                _ => (Microsoft.Xna.Framework.Input.Buttons)0,
+            };
+            return b != 0 && Microsoft.Xna.Framework.Input.GamePad.GetState(PlayerIndex.One).IsButtonDown(b);
+        }
+
+        // Squished to 82% while held, then pops back with a lil overshoot
+        private static readonly Dictionary<string, long> _letGo = new();
+        private static float Squish(string label, bool held)
+        {
+            long now = Environment.TickCount64;
+            if (held) { _letGo[label] = now; return 0.82f; }
+            if (!_letGo.TryGetValue(label, out long at)) return 1f;
+            float t = (now - at) / 180f;
+            return t >= 1 ? 1f : 0.82f + 0.18f * t + 0.12f * MathF.Sin(t * MathF.PI);
+        }
+
+        // Baked art if the sheet has it, otherwise a blank key with the name written on (long ones stretch their middle)
+        private static void DrawKey(SpriteBatch spriteBatch, SpriteFont font, Rectangle? art, string text, Vector2 center, float alpha, float h, bool held)
         {
             font = _keyFont ?? font;
-            Make(spriteBatch.GraphicsDevice);
-            if (_px == null) { _px = new Texture2D(spriteBatch.GraphicsDevice, 1, 1); _px.SetData(new[] { Color.White }); }
-            float w = KeyCapWidth(font, label, h), ts = KeyTextScale(font, h);
-            var box = new Rectangle((int)(center.X - w / 2), (int)(center.Y - h / 2), (int)w, (int)h);
-            spriteBatch.Draw(_px, new Rectangle(box.X, box.Y + 2, box.Width, box.Height), new Color(30, 32, 42) * alpha);
-            spriteBatch.Draw(_px, box, new Color(60, 64, 80) * alpha);
-            spriteBatch.Draw(_px, new Rectangle(box.X + 1, box.Y + 1, box.Width - 2, box.Height - 3), new Color(215, 220, 232) * alpha);
-            if (ArrowName(label))  // shaft plus a two line head, pointing the way the key does
+            float squish = Squish(text, held);
+            float w0 = ArtWidth(art, text, font, h);
+            h *= squish;
+            float s = h / 16, w = w0 * squish, d = MathF.Max(1, MathF.Round(s));  // outline thickness
+            var top = new Vector2(center.X - w / 2, center.Y - h / 2);
+            var src = KeyArt["BlankWide"]; const int E = 7;  // wide blank: end caps kept whole, the middle stretches
+            var mid = new Rectangle(src.X + E, src.Y, src.Width - E * 2, 16);
+            for (int pass = 0; pass < 2; pass++)  // every piece's white outline first, so it never shows over a seam
             {
-                var dir = label switch { "Up" => -Vector2.UnitY, "Down" => Vector2.UnitY, "Left" => -Vector2.UnitX, _ => Vector2.UnitX };
-                var side = new Vector2(-dir.Y, dir.X);
-                var mid = center - new Vector2(0, 1);
-                float s = h * 0.28f;
-                var ink = new Color(30, 32, 42) * alpha;
-                void Stroke(Vector2 a, Vector2 b) => spriteBatch.Draw(_px, a, null, ink, MathF.Atan2(b.Y - a.Y, b.X - a.X), new Vector2(0, 0.5f), new Vector2(Vector2.Distance(a, b) + 1, 2.5f), SpriteEffects.None, 0f);
-                Stroke(mid - dir * s, mid + dir * s);
-                Stroke(mid + dir * s, mid + dir * s * 0.1f + side * s * 0.8f);
-                Stroke(mid + dir * s, mid + dir * s * 0.1f - side * s * 0.8f);
-                return;
+                var tex = pass == 0 ? _keysWhite : _keys;
+                var tint = Color.White * alpha;
+                for (int k = pass == 0 ? 0 : 4; k < 5; k++)
+                {
+                    var o = k switch { 0 => new Vector2(-d, 0), 1 => new Vector2(d, 0), 2 => new Vector2(0, -d), 3 => new Vector2(0, d), _ => Vector2.Zero };
+                    if (art is Rectangle r) spriteBatch.Draw(tex, center + o, r, tint, 0f, r.Size.ToVector2() / 2, s, SpriteEffects.None, 0f);
+                    else if (text.Length <= 1) spriteBatch.Draw(tex, top + o, KeyArt["Blank"], tint, 0f, Vector2.Zero, s, SpriteEffects.None, 0f);
+                    else
+                    {
+                        spriteBatch.Draw(tex, top + o, new Rectangle(src.X, src.Y, E, 16), tint, 0f, Vector2.Zero, s, SpriteEffects.None, 0f);
+                        spriteBatch.Draw(tex, top + o + new Vector2(E * s, 0), mid, tint, 0f, Vector2.Zero, new Vector2((w - E * 2 * s) / mid.Width, s), SpriteEffects.None, 0f);
+                        spriteBatch.Draw(tex, top + o + new Vector2(w - E * s, 0), new Rectangle(src.Right - E, src.Y, E, 16), tint, 0f, Vector2.Zero, s, SpriteEffects.None, 0f);
+                    }
+                }
             }
-            var size = font.MeasureString(label) * ts;
-            spriteBatch.DrawString(font, label, new Vector2(center.X - size.X / 2, center.Y - size.Y / 2), new Color(30, 32, 42) * alpha, 0f, Vector2.Zero, ts, SpriteEffects.None, 0f);
+            if (art != null) return;
+            float ts = KeyTextScale(font, h);
+            var at = center - font.MeasureString(text) * ts / 2 - new Vector2(0, s * 1.5f);  // sits on the key face, above its shadow
+            foreach (var o in new[] { new Vector2(-1, 0), new Vector2(1, 0), new Vector2(0, -1), new Vector2(0, d) })  // dark edge so white reads on the light face
+                spriteBatch.DrawString(font, text, at + o, new Color(12, 16, 36) * alpha, 0f, Vector2.Zero, ts, SpriteEffects.None, 0f);
+            spriteBatch.DrawString(font, text, at, Color.White * alpha, 0f, Vector2.Zero, ts, SpriteEffects.None, 0f);
         }
 
         // Splits text into lines no wider than width at this scale (breaks at spaces)
@@ -338,7 +329,7 @@ namespace Runner_Game
         /// Soft glow blob centered on a spot
         /// </summary>
         // The plate under a tray button (slot = the button's top left)
-        public static Rectangle TrayBar(Vector2 slot) => new Rectangle((int)slot.X + 1, (int)slot.Y + 49, 40, 8);
+        public static Rectangle TrayBar(Vector2 slot) => new Rectangle((int)slot.X, (int)slot.Y + 52, 40, 8);
 
         // Charge bar on that plate: one section per charge, ready ones lit, the next one fills left to right as it recharges
         public static void ChargeBar(SpriteBatch spriteBatch, Texture2D pixel, Rectangle bar, int stored, int max, float refill, float alpha)

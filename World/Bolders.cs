@@ -57,7 +57,7 @@ namespace Runner_Game
         private Vector2 position = new Vector2(427, 475);
 
         // Position
-        public Vector2 Position => position;
+        public Vector2 Position { get => position; set => position = value; }
 
         // Tint  
         public Color Tint => tint;

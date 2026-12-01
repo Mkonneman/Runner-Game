@@ -100,7 +100,7 @@ namespace Runner_Game.Screens
             _card = content.Load<Texture2D>("Images/Shop/item_card");
             _portrait = content.Load<Texture2D>("Images/Menu/gear_portrait");
             _heart = content.Load<Texture2D>("Images/Menu/gear_heart");
-            _petSheet = content.Load<Texture2D>("Images/Boss/golem_pet");
+            _petSheet = content.Load<Texture2D>("Images/Boss/golem");  // the normal grey golem
             _player = content.Load<Texture2D>("Images/Gameplay/player_run");
             _icons = Array.ConvertAll(Shop.Items, item => content.Load<Texture2D>(item.Icon));
             _lastMouse = VirtualMouse.GetState();
@@ -341,7 +341,10 @@ namespace Runner_Game.Screens
             if (bag.Length == 0) DrawText(_filter == 0 ? "Buy more in the Shop!" : "Nothing here yet", new Vector2(BagArea.X + 20, BagArea.Center.Y - 8), Color.Gray, 0.35f);
 
             // Details under a stone divider: name and level, type, what it does now, the next upgrade
-            spriteBatch.Draw(_pixel, new Rectangle(InfoBox.X, InfoBox.Y - 20, InfoBox.Width, 2), Color.Cyan * 0.35f * a);  // thin divider like the run stats
+            Divider(spriteBatch, new Rectangle(InfoBox.X, InfoBox.Y - 20, InfoBox.Width, 2), a);  // thin divider like the run stats
+            Divider(spriteBatch, new Rectangle(265, 78, 2, 330), a);   // between you and your slots
+            Divider(spriteBatch, new Rectangle(358, 78, 2, 218), a);   // between your slots and the bag
+            Divider(spriteBatch, new Rectangle(Portrait.X + 20, Portrait.Bottom + 8, Portrait.Width - 40, 2), a);  // under your picture, over the HP
             if (_messageTime > 0) DrawText(_message, new Vector2(InfoBox.X, InfoBox.Y + 4), Color.Yellow, Fit(_message, 0.38f, InfoBox.Width));
             else if (((!Controls.UsingPad && _dragging == null ? _hover : null) ?? _selected) is ItemId sel)  // the mouse hover wins, otherwise the picked one
             {
@@ -414,6 +417,19 @@ namespace Runner_Game.Screens
                 for (int l = 0; l < lines.Count; l++) DrawText(lines[l], new Vector2(tip.X + 10, tip.Y + 28 + l * lineH), Color.LightGray, scale);
             }
             spriteBatch.End();
+        }
+
+        // Thin cyan line with a lil diamond on each end and one in the middle
+        private void Divider(SpriteBatch spriteBatch, Rectangle line, float a)
+        {
+            spriteBatch.Draw(_pixel, line, Color.Cyan * 0.35f * a);
+            bool across = line.Width > line.Height;
+            foreach (float f in new[] { 0f, 0.5f, 1f })
+            {
+                var at = across ? new Vector2(line.X + line.Width * f, line.Center.Y) : new Vector2(line.Center.X, line.Y + line.Height * f);
+                float size = f == 0.5f ? 7 : 5;
+                spriteBatch.Draw(_pixel, at, null, Color.Cyan * 0.75f * a, MathHelper.PiOver4, new Vector2(0.5f), size, SpriteEffects.None, 0f);
+            }
         }
 
         private void DrawText(string text, Vector2 position, Color color, float scale, SpriteFont font = null)
