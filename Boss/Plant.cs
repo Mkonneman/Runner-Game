@@ -144,7 +144,7 @@ namespace Runner_Game
                     if (T < warn) Pos = Vector2.Lerp(Pos, Rear, MathF.Min(1, dt * 8));
                     else if (T < warn + BiteSnap)
                     {
-                        if (T - dt < warn) Sfx.Play("slam", 0.5f, 0.5f);
+                        if (T - dt < warn) Sfx.Play("plant_bite", 0.6f);
                         Pos = Vector2.Lerp(Rear, BiteTo, (T - warn) / BiteSnap);
                         if (Touches(me, Pos.X - Radius, Pos.Y - Radius, Radius * 2, Radius * 2)) Hit(hurt, "bite", RootX);
                     }
@@ -160,7 +160,8 @@ namespace Runner_Game
                         var from = Pos + new Vector2(-20, 8);
                         float target = MathHelper.Clamp(px + (_spat - 1) * 110 + RandomHelper.NextFloat(-25, 25), Left + 30, RootX - 120);
                         _seeds.Add((from, new Vector2((target - from.X) / SeedFlight, (Floor - 6 - from.Y - 0.5f * SeedGravity * SeedFlight * SeedFlight) / SeedFlight)));
-                        _spat++; Sfx.Play("rocket", 0.3f, 0.6f);
+                        if (_spat++ == 0) Sfx.Play("plant_bite", 0.45f, 0.3f);  // growls with the first one
+                        Sfx.Play("rocket", 0.3f, 0.6f);
                     }
                     if (_spat == 3 && _seeds.Count == 0 && T > warn + 1f) Done();
                     break;

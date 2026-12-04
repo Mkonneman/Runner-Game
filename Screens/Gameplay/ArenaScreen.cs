@@ -19,7 +19,7 @@ namespace Runner_Game.Screens
     {
         private ContentManager _content;
         private Texture2D _backdrop;  // each cave boss's own arena art (the golem keeps the grey hallway)
-        private Texture2D _wall, _pillars, _arena, _rock, _boulder, _skull, _pixel, _golemArt, _golemRageArt;
+        private Texture2D _wall, _pillars, _arena, _rock, _boulder, _skull, _pixel, _golemArt, _golemRageArt, _weakArrows;
 
         // His weapon from the run, tap the smash button to swing (holding it crouches, hallway only)
         private Texture2D _hammer, _iceHammer, _pickaxe, _smashIcon;
@@ -51,6 +51,7 @@ namespace Runner_Game.Screens
         private bool _arrived;                // done auto running in, now it's his fight
         private bool _smashed;
         private CrashParticleSystem _crash;  // rock bits when one smashes into him
+        private GemBurstParticleSystem _gems;  // diamonds popping out of a beaten boss
         private readonly SpriteFx _fx = new();  // debris, rock spikes, dust
         private SoundEffect _crashSound, _rollSound, _notReadySound;
         private Runner _runner;
@@ -164,10 +165,13 @@ namespace Runner_Game.Screens
             _thudSound = _content.Load<SoundEffect>("Audio/Sfx/shockwave");
             _crash = new CrashParticleSystem(ScreenManager.Game, 5);
             _crash.Initialize();
+            _gems = new GemBurstParticleSystem(ScreenManager.Game, 5);
+            _gems.Initialize();
             _fx.Load(_content);
             _crashSound = _content.Load<SoundEffect>("Audio/Sfx/crash");
             _rollSound = _content.Load<SoundEffect>("Audio/Sfx/swing");
             _notReadySound = _content.Load<SoundEffect>("Audio/Sfx/not_ready");
+            _weakArrows = _content.Load<Texture2D>("Images/Fx/weak_arrows");
             _pixel = new Texture2D(ScreenManager.GraphicsDevice, 1, 1);
             _pixel.SetData(new[] { Color.White });
             _golem.Pixel = _pixel;
@@ -196,7 +200,7 @@ namespace Runner_Game.Screens
                 ShapeBoss.Floor = FloorY + ArenaDrop;
                 shape.Landed = () => { Shake(3.5f, 0.3f); _thudSound.PlaySfx(0.9f, -0.4f, 0f); };
                 shape.Knock = fromX => { if (_hurtTime >= 1f) _runner.Knock((_runner.Position.X < fromX ? -1 : 1) * 650); };  // only when the hit actually landed, same shove as the golem
-                if (shape is Dragon dragon) dragon.PipeArt = _content.Load<Texture2D>("Images/Boss/dragon_pipes");
+                if (shape is Dragon dragon) { dragon.PipeArt = _content.Load<Texture2D>("Images/Boss/dragon_pipes"); dragon.Bones = _content.Load<Texture2D>("Images/Boss/dragon_bone"); dragon.Glow = _content.Load<Texture2D>("Images/Particles/particle"); }
                 if (shape is Bat bat) bat.Art = _content.Load<Texture2D>("Images/Boss/bat_sprite");
                 if (shape is Plant plant) { plant.Thorns = _content.Load<Texture2D>("Images/Boss/plant_thorns"); plant.Vines = _content.Load<Texture2D>("Images/Gameplay/vines"); plant.Head = _content.Load<Texture2D>("Images/Boss/plant_head"); }
                 // Fights in its own cave's colors: the same recolored wall, pillars and floor the cave just used
@@ -281,26 +285,12 @@ namespace Runner_Game.Screens
 
         // Same swing as the caves, the weapon sweeps along a dotted arc
         // Spinning gold target on the boss while it's stunned (hit it now)
+        // Weak spot: the 4 arrow pieces (Pixel UI pack) at his corners, pulsing in and out
         private void DrawTarget(SpriteBatch spriteBatch, Vector2 at, float r, float time)
         {
-            var color = new Color(255, 220, 90);
-            r += 16 + 3 * MathF.Sin(time * 6);
-            for (int pass = 0; pass < 2; pass++)  // dark outline, then color
-            {
-                var c = (pass == 0 ? Color.Black * 0.6f : color) * TransitionAlpha;
-                int d = pass == 0 ? 5 : 3;
-                for (int k = 0; k < 4; k++)
-                {
-                    float a = time * 1.5f + k * MathHelper.PiOver2;
-                    for (float s = -0.35f; s <= 0.35f; s += 0.05f)  // bracket: a short arc of dots
-                    {
-                        var p = at + new Vector2(MathF.Cos(a + s), MathF.Sin(a + s)) * r;
-                        spriteBatch.Draw(_pixel, new Rectangle((int)p.X - d / 2, (int)p.Y - d / 2, d, d), c);
-                    }
-                    var tick = at + new Vector2(MathF.Cos(a), MathF.Sin(a)) * (r - 10);  // tick pointing in at him
-                    spriteBatch.Draw(_pixel, tick, null, c, a, new Vector2(0, 0.5f), new Vector2(14, d), SpriteEffects.None, 0f);
-                }
-            }
+            r += 12 + 3 * MathF.Sin(time * 6);
+            for (int k = 0; k < 4; k++)  // top left, top right, bottom left, bottom right
+                spriteBatch.Draw(_weakArrows, at + new Vector2(k % 2 == 0 ? -r : r, k < 2 ? -r : r), new Rectangle(k * 11, 0, 11, 11), Color.White * TransitionAlpha, 0f, new Vector2(5.5f), 2f, SpriteEffects.None, 0f);
         }
 
         private void DrawSwipe(SpriteBatch spriteBatch)
@@ -462,6 +452,7 @@ namespace Runner_Game.Screens
             _smashed = false;
             _dust.Update(gameTime);
             _crash.Update(gameTime);
+            _gems.Update(gameTime);
             _fx.Update(dt);
 
             // In the hallway he pushes the camera, running past the middle scrolls it instead (stops once the arena lines up)
@@ -533,7 +524,7 @@ namespace Runner_Game.Screens
                         _winSpark = 0.11f;
                         float a = RandomHelper.NextFloat(0, MathHelper.TwoPi), r = RandomHelper.NextFloat(0, _boss.Body.Radius);
                         var at = _boss.Body.Center + new Vector2(MathF.Cos(a), MathF.Sin(a)) * r;
-                        _crash.PlaceCrash(at, RandomHelper.Next(0, 2) switch { 0 => new Color(255, 210, 90), 1 => BossColor, _ => new Color(150, 140, 130) });
+                        _gems.PlaceCrash(at, Color.White);
                         _crashSound.PlaySfx(0.35f, RandomHelper.NextFloat(-0.3f, 0.3f), 0f);
                     }
                 }
@@ -757,6 +748,7 @@ namespace Runner_Game.Screens
             SaveSystem.Save();
             TitleScreen.ReopenNext(map: true);
             ExitScreen();
+            if (!Flat) ScreenManager.AddScreen(new CreditsScreen());  // golem's the last boss, credits roll before the title comes back
         }
 
         private void End(DeathCause cause)
@@ -894,7 +886,7 @@ namespace Runner_Game.Screens
                 spriteBatch.Draw(tex, pos, null, _boulderTints[b] * TransitionAlpha, spin, new Vector2(tex.Width / 2f, tex.Height / 2f), radius * 2 / tex.Width, SpriteEffects.None, 0f);
             }
             _fx.Draw(spriteBatch, TransitionAlpha, false);  // hits and booms on top
-            if (InArena && Fighting && !_boss.Dying && !_boss.Roaring && _boss is ShapeBoss { Open: true } and not Bat && (_boss is not Plant || _weapon == ItemId.Pickaxe))  // only while it's stunned
+            if (InArena && Fighting && !_boss.Dying && !_boss.Roaring && _boss is ShapeBoss { Open: true } && (_boss is not Plant || _weapon == ItemId.Pickaxe))  // only while it's stunned
                 DrawTarget(spriteBatch, _boss.Body.Center, _boss.Body.Radius, (float)gameTime.TotalGameTime.TotalSeconds);
             if (_swipeLeft > 0) DrawSwipe(spriteBatch);
             _flail.Draw(spriteBatch, _pixel, TransitionAlpha);
@@ -903,6 +895,8 @@ namespace Runner_Game.Screens
             _dust.Draw(gameTime);
             _crash.TransformMatrix = shake;
             _crash.Draw(gameTime);
+            _gems.TransformMatrix = shake;
+            _gems.Draw(gameTime);
 
             // Cut the top and bottom off so the passage is a narrow band (HUD sits on the top bar)
             spriteBatch.Begin();

@@ -47,6 +47,8 @@ namespace Runner_Game
         public Texture2D Icicle;                                 // the caves' icicle art (the bat's ceiling)
         public bool Pick;                                        // this swing is the Sacred Pick (set by the arena)
         protected virtual bool NeedsPick => false;               // only the pick hurts him
+        protected virtual float DamageScale => 1f;               // how much of a hit counts right now (the bat up high only takes half)
+        private float _chip;                                      // leftover bits of part hits, they add up into whole ones
         protected float T, HitFlash, Bonk, Life, RageT, DieT = -1;
         protected bool Awake;
         protected float Pace => (Enraged ? 1.35f : 1f) * (Settings.Rocky ? 1.25f : 1f);  // raging (or Rocky), everything comes quicker
@@ -77,7 +79,9 @@ namespace Runner_Game
             bool reached = inSwing?.Invoke(Pos, Radius) ?? Vector2.Distance(Pos, point) < reach + Radius;
             if (!Awake || Dying || Hidden || !reached) return -1;
             if (Immune || Roaring || NeedsPick && !Pick) { Bonk = 0.25f; Sfx.Play("shield_bonk"); return 0; }
-            Hp = Math.Max(Hp > PhaseHp ? PhaseHp : 0, Hp - damage);
+            float dealt = damage * DamageScale + _chip;
+            _chip = dealt - (int)dealt;
+            Hp = Math.Max(Hp > PhaseHp ? PhaseHp : 0, Hp - (int)dealt);
             HitFlash = 0.12f;
             Sfx.Play(Hp == 0 ? "golem_die" : "golem_hit", Hp == 0 ? 0.9f : 0.6f);
             if (Hp == 0) { DieT = 0; ClearHazards(); }

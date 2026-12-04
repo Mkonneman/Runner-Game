@@ -18,6 +18,10 @@ namespace Runner_Game
                 _sounds[name] = content.Load<SoundEffect>("Audio/Sfx/Pack/" + name);
             foreach (var name in new[] { "golem_step", "golem_roar", "golem_crumble", "golem_grind", "golem_rise", "boss_rage" })  // made for the golem, dark crunchy 8-bit rock
                 _sounds[name] = content.Load<SoundEffect>("Audio/Sfx/Golem/" + name);
+            foreach (var name in new[] { "bat_screech", "plant_bite", "golem_teleport", "golem_charge" })  // monster growls pack
+                _sounds[name] = content.Load<SoundEffect>("Audio/Sfx/Boss/" + name);
+            foreach (var name in new[] { "dbread_slam", "dbread_boom" })  // studio logo before the title
+                _sounds[name] = content.Load<SoundEffect>("Audio/Sfx/Splash/" + name);
         }
 
         // Rumble that goes with each sound (low motor, high motor, seconds), so a sound and its buzz always match up

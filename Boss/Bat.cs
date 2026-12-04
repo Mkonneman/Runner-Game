@@ -12,7 +12,7 @@ namespace Runner_Game
     /// </summary>
     public class Bat : ShapeBoss
     {
-        protected override int MaxHp => 18;
+        protected override int MaxHp => 26;
         public override Color Color => new(120, 180, 255);
         private enum State { Intro, Fly, Warn, Dive, Rest, Climb, Move, Rain, Breath, Gust }
         private State _state = State.Intro, _next;
@@ -93,7 +93,7 @@ namespace Runner_Game
                 case State.Warn:  // stops dead with a ! and shivers
                     if (first) Fx?.Play(SpriteFx.Kind.Charge, Pos, 1.6f, Color.Red, false, 1.5f, () => Pos);  // red glow gathering on it
                     _aimX = MathHelper.Clamp(px, 80, 774);
-                    if (T > 0.6f / Pace) { Go(State.Dive); (_from, _to, _out) = Swoop(); }
+                    if (T > 0.6f / Pace) { Go(State.Dive); (_from, _to, _out) = Swoop(); Sfx.Play("bat_screech", 0.5f); }
                     break;
                 case State.Dive:  // curve down to you, skims the floor, then levels out on the far side
                 {
@@ -247,6 +247,7 @@ namespace Runner_Game
             Go(State.Move);
         }
         public override bool Open => _state == State.Rest;  // catching its breath, best time to hit it
+        protected override float DamageScale => _state == State.Rest || Pos.Y > Floor - 110 ? 1f : 0.5f;  // up high it only takes half, down low by you it's full
         public override bool Immune => _state is State.Gust or State.Rain || _state == State.Move && _next is State.Gust or State.Rain;  // the health mark tricks
         private void Rested() { Go(State.Fly); _flyFor = 0.9f / Pace; _diveNext = true; }
 

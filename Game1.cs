@@ -69,6 +69,7 @@ public class Game1 : Game
     {
         // The game starts on the title screen
         _screenManager.AddScreen(new TitleScreen());
+        _screenManager.AddScreen(new SplashScreen());  // Dbread Studios logo plays over it first
 
         base.Initialize();
         Shop.Check();

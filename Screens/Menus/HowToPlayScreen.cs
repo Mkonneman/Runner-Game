@@ -17,7 +17,7 @@ namespace Runner_Game.Screens
         private MouseState _lastMouse;
 
         // Pictures pulled straight from the game art
-        private Texture2D _player, _wallStone, _rock, _spike, _shopIcon, _gem, _dashIcon, _smashIcon, _golem, _golemRage, _boulder, _glow, _icicle, _vines, _mushroom;
+        private Texture2D _player, _wallStone, _rock, _spike, _shopIcon, _gem, _dashIcon, _smashIcon, _golem, _golemRage, _boulder, _glow, _icicle, _vines, _mushroom, _bat, _skull, _plantHead, _arrows;
         private static readonly Rectangle SpikeSource = new Rectangle(27, 0, 74, 80); // same crop as the game uses
 
         // Each slide: title, a one line summary under it, then the text
@@ -33,13 +33,14 @@ namespace Runner_Game.Screens
             ("Cave Tricks", "Every cave has its own", new[] { "[Blue]: icicles drop when", "you run under them", "", "[Orange]: crystals hang from", "the roof, don't jump into them", "", "[Green]: vines grab you,", "mushrooms launch you" }),
             ("Vine Swing", "Some pits are too wide to jump", new[] { "Jump toward the vine and", "press {Jump} again near", "the end to grab it", "", "He lets go on the far side,", "or press {Jump} to jump off early" }),
             ("The Hallway", "No weapons in the hallway", new[] { "Boulders roll down the", "narrow stone hallway", "", "Hold {Smash} to crouch", "in the dips and let", "them roll over you" }),
-            ("Stone Golem", "The boss of the Void", new[] { "{Smash} him to drain his", "health, but don't run into him", "", "Break his [fists] and the", "[walls] he summons", "", "Jump his [eye laser]", "as it sweeps the floor" }),
-            ("Golem Shields", "Sometimes hits just bounce off", new[] { "When he curls up or his", "crystals glow [blue],", "he can't be hurt", "", "[Blinking marks] on the floor", "show where rocks will land" }),
-            ("Golem Rage", "He has two health bars", new[] { "Empty his first bar and he", "[roars], healing back to full", "", "Then his stone turns [purple],", "he speeds up and throws", "[3 fists] at once" }),
+            ("The Bosses", "Every cave ends in one", new[] { "[Bat], [Dragon], [Plant]", "and the [Stone Golem]", "", "They all [attack] you, watch", "for their [red warnings]", "", "Each one has [two phases]" }),
+            ("Weak Spots", "Hit them when the arrows show", new[] { "Hits only really count when", "the [blue arrows] are on them", "", "Dodge until they [tire out],", "then {Smash} away", "", "The Plant only feels", "the [Sacred Pick]" }),
+            ("Second Phase", "Two health bars", new[] { "Empty the first bar and", "it [roars], healing to full", "", "Then it gets [faster]", "and throws [new attacks]", "at you" }),
+            ("Stone Golem", "The boss of the Void", new[] { "{Smash} him, but don't", "run into him", "", "Break his [fists] and the", "[walls] he summons, jump", "his [eye laser]", "", "Curled up or glowing [blue]", "means hits bounce off" }),
             ("The Shop", "Spend your gems", new[] { "Every [10 points] = [1 gem]", "", "Buy and upgrade weapons,", "abilities, augments, health", "", "Upgrades climb the rarity", "colors, [red] is legendary" }),
             ("Gear & Skins", "Dress for the run", new[] { "Equip a weapon, ability,", "armor and skin in [Gear]", "", "Drag an item onto a slot", "to wear it", "", "Every skin has its", "own sparkles" }),
         };
-        private static readonly (string Name, int Count)[] Groups = { ("Basics", 5), ("Caves", 4), ("Bosses", 3), ("Shop & Gear", 2) };  // the slides above in order
+        private static readonly (string Name, int Count)[] Groups = { ("Basics", 5), ("Caves", 4), ("Bosses", 4), ("Shop & Gear", 2) };  // the slides above in order
         private int _slide;
         private float _time;  // drives the little animations on the pictures
 
@@ -96,6 +97,10 @@ namespace Runner_Game.Screens
             _icicle = content.Load<Texture2D>("Images/Gameplay/icicle");
             _vines = content.Load<Texture2D>("Images/Gameplay/vines");
             _mushroom = content.Load<Texture2D>("Images/Gameplay/mushroom");
+            _bat = content.Load<Texture2D>("Images/Boss/bat_sprite");
+            _skull = content.Load<Texture2D>("Images/Boss/dragon_bone");
+            _plantHead = content.Load<Texture2D>("Images/Boss/plant_head");
+            _arrows = content.Load<Texture2D>("Images/Fx/weak_arrows");
 
             // So the click that opened it doesn't also press something
             _lastMouse = VirtualMouse.GetState();
@@ -258,16 +263,37 @@ namespace Runner_Game.Screens
                     float roll = (_time * 60) % 150 - 75;  // stays inside the frame
                     spriteBatch.Draw(_boulder, center + new Vector2(-roll, 60), null, fade, -roll / 30f, new Vector2(_boulder.Width / 2f, _boulder.Height / 2f), 70f / _boulder.Width, SpriteEffects.None, 0f);
                     break;
-                case "Stone Golem":
-                case "Golem Shields":
-                case "Golem Rage":
-                    // The golem idling, glowing while he can't be hurt, or purple and raging
-                    bool shield = Slides[_slide].Title == "Golem Shields", rage = Slides[_slide].Title == "Golem Rage";
-                    int g = shield ? 3 + (int)(_time / 0.12f) % 3 : (int)(_time / 0.15f) % 4;
-                    var feet = new Vector2(center.X, PictureBox.Bottom - 30);
-                    if (rage) spriteBatch.Draw(_glow, feet - new Vector2(0, 75), null, new Color(150, 80, 255) * (0.35f + 0.12f * MathF.Sin(_time * 6)) * TransitionAlpha, 0f, new Vector2(_glow.Width / 2f, _glow.Height / 2f), 220f / _glow.Width, SpriteEffects.None, 0f);
-                    spriteBatch.Draw(rage ? _golemRage : _golem, feet, new Rectangle(g * 100, (shield ? 1 : 0) * 100, 100, 100), fade, 0f, new Vector2(50, 70), 2.3f, SpriteEffects.FlipHorizontally, 0f);
+                case "The Bosses":  // all four idling in a 2x2 grid, names under them
+                    for (int k = 0; k < 4; k++)
+                    {
+                        var at = new Vector2(PictureBox.X + 57 + k % 2 * 116, PictureBox.Y + 62 + k / 2 * 126);
+                        DrawBoss(spriteBatch, k, at, 1f);
+                        string name = BossNames[k];
+                        DrawText(name, new Vector2(at.X - _arial.MeasureString(name).X * 0.4f, at.Y + 42), Color.Gold, 0.8f, _arial);
+                    }
                     break;
+                case "Weak Spots":  // the three that tire out, in turn, worn out with the blue arrows pulsing around them like in the fight
+                {
+                    DrawBoss(spriteBatch, (int)(_time / 2f) % 3, center, 1.6f, tired: true);
+                    float r = 62 + 3 * MathF.Sin(_time * 6);
+                    for (int k = 0; k < 4; k++)
+                        spriteBatch.Draw(_arrows, center + new Vector2(k % 2 == 0 ? -r : r, k < 2 ? -r : r), new Rectangle(k * 11, 0, 11, 11), fade, 0f, new Vector2(5.5f), 3f, SpriteEffects.None, 0f);
+                    break;
+                }
+                case "Second Phase":  // each boss in turn raging: a red glow behind it (the golem's is purple)
+                {
+                    int k = (int)(_time / 2f) % 4;
+                    spriteBatch.Draw(_glow, center, null, (k == 3 ? new Color(150, 80, 255) : Color.Red) * (0.35f + 0.12f * MathF.Sin(_time * 6)) * TransitionAlpha, 0f, new Vector2(_glow.Width / 2f, _glow.Height / 2f), 220f / _glow.Width, SpriteEffects.None, 0f);
+                    DrawBoss(spriteBatch, k, center, 1.6f, rage: true);
+                    break;
+                }
+                case "Stone Golem":  // idling, then curled up glowing blue (hits bounce off), every other 2s
+                {
+                    bool shield = (int)(_time / 2f) % 2 == 1;
+                    int g = shield ? 3 + (int)(_time / 0.12f) % 3 : (int)(_time / 0.15f) % 4;
+                    spriteBatch.Draw(_golem, new Vector2(center.X, PictureBox.Bottom - 30), new Rectangle(g * 100, (shield ? 1 : 0) * 100, 100, 100), fade, 0f, new Vector2(50, 70), 2.3f, SpriteEffects.FlipHorizontally, 0f);
+                    break;
+                }
                 case "The Shop":
                     // The shop icon, bobbing, with a couple of gems floating around it
                     float bob = MathF.Sin(_time * 2.5f) * 5;
@@ -289,6 +315,23 @@ namespace Runner_Game.Screens
                         spriteBatch.Draw(_pixel, new Rectangle((int)(center.X + MathF.Cos(a) * 80), (int)(center.Y - 20 + MathF.Sin(a * 1.3f) * 60), 4, 4), new Color(255, 230, 120) * TransitionAlpha);
                     }
                     break;
+            }
+        }
+
+        // One boss centered on a spot: 0 bat, 1 dragon, 2 plant, 3 golem. size 1 = the grid, tired = worn out pose, rage = phase two
+        private static readonly string[] BossNames = { "Bat", "Dragon", "Plant", "Golem" };
+        private void DrawBoss(SpriteBatch spriteBatch, int k, Vector2 at, float size, bool tired = false, bool rage = false)
+        {
+            var tint = (rage && k < 2 ? Color.Lerp(Color.White, Color.Red, 0.3f + 0.1f * MathF.Sin(_time * 8)) : Color.White) * TransitionAlpha;  // reds up like in the fight (the plant has raging frames)
+            switch (k)
+            {
+                case 0: spriteBatch.Draw(_bat, at, new Rectangle((tired ? 3 : (int)(_time * 10) % 5) * 16, 0, 16, 24), tint, 0f, new Vector2(8, 7), 5f * size, SpriteEffects.None, 0f); break;
+                case 1: spriteBatch.Draw(_skull, at, new Rectangle(0, 0, 17, 16), tint, tired ? 0.35f : 0f, new Vector2(8.5f, 8), 3.5f * size, SpriteEffects.None, 0f); break;
+                case 2:
+                    int f = tired ? 14 + (int)(_time * 4) % 2 : rage ? 16 + (int)(_time * 8) % 3 : (int)(_time * 6) % 4;
+                    spriteBatch.Draw(_plantHead, at, new Rectangle(f * 60, 0, 60, 60), tint, 0f, new Vector2(33, 29), 1.3f * size, SpriteEffects.None, 0f);
+                    break;
+                default: spriteBatch.Draw(rage ? _golemRage : _golem, at, new Rectangle((int)(_time / 0.15f) % 4 * 100, 0, 100, 100), tint, 0f, new Vector2(49, 47), 1.3f * size, SpriteEffects.FlipHorizontally, 0f); break;
             }
         }
 

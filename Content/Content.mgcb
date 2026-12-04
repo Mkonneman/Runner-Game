@@ -1728,6 +1728,19 @@
 /processorParam:Version=3.8.5.1
 /build:Images/Boss/plant_head.png
 
+#begin Images/Boss/dragon_bone.png
+/importer:TextureImporter
+/processor:TextureProcessor
+/processorParam:ColorKeyColor=255,0,255,255
+/processorParam:ColorKeyEnabled=True
+/processorParam:GenerateMipmaps=False
+/processorParam:PremultiplyAlpha=True
+/processorParam:ResizeToPowerOfTwo=False
+/processorParam:MakeSquare=False
+/processorParam:TextureFormat=Color
+/processorParam:Version=3.8.5.1
+/build:Images/Boss/dragon_bone.png
+
 #begin Images/Boss/golem.png
 /importer:TextureImporter
 /processor:TextureProcessor
@@ -2870,6 +2883,34 @@
 /processorParam:Version=3.8.5.1
 /build:Audio/Sfx/Golem/golem_step.wav
 
+#begin Audio/Sfx/Boss/bat_screech.wav
+/importer:WavImporter
+/processor:SoundEffectProcessor
+/processorParam:Quality=Best
+/processorParam:Version=3.8.5.1
+/build:Audio/Sfx/Boss/bat_screech.wav
+
+#begin Audio/Sfx/Boss/plant_bite.wav
+/importer:WavImporter
+/processor:SoundEffectProcessor
+/processorParam:Quality=Best
+/processorParam:Version=3.8.5.1
+/build:Audio/Sfx/Boss/plant_bite.wav
+
+#begin Audio/Sfx/Boss/golem_teleport.wav
+/importer:WavImporter
+/processor:SoundEffectProcessor
+/processorParam:Quality=Best
+/processorParam:Version=3.8.5.1
+/build:Audio/Sfx/Boss/golem_teleport.wav
+
+#begin Audio/Sfx/Boss/golem_charge.wav
+/importer:WavImporter
+/processor:SoundEffectProcessor
+/processorParam:Quality=Best
+/processorParam:Version=3.8.5.1
+/build:Audio/Sfx/Boss/golem_charge.wav
+
 #begin Audio/Sfx/Golem/boss_rage.wav
 /importer:WavImporter
 /processor:SoundEffectProcessor
@@ -3217,6 +3258,19 @@
 /processorParam:Version=3.8.5.1
 /build:Images/Fx/tornado.png
 
+#begin Images/Fx/weak_arrows.png
+/importer:TextureImporter
+/processor:TextureProcessor
+/processorParam:ColorKeyColor=255,0,255,255
+/processorParam:ColorKeyEnabled=True
+/processorParam:GenerateMipmaps=False
+/processorParam:PremultiplyAlpha=True
+/processorParam:ResizeToPowerOfTwo=False
+/processorParam:MakeSquare=False
+/processorParam:TextureFormat=Color
+/processorParam:Version=3.8.5.1
+/build:Images/Fx/weak_arrows.png
+
 #begin Images/Fx/skin_bubbles.png
 /importer:TextureImporter
 /processor:TextureProcessor
@@ -3438,3 +3492,30 @@
 /processorParam:TextureFormat=Color
 /processorParam:Version=3.8.5.1
 /build:Images/Boss/golem_rage_aura.png
+
+#begin Images/Splash/dbread.png
+/importer:TextureImporter
+/processor:TextureProcessor
+/processorParam:ColorKeyColor=255,0,255,255
+/processorParam:ColorKeyEnabled=True
+/processorParam:GenerateMipmaps=False
+/processorParam:PremultiplyAlpha=True
+/processorParam:ResizeToPowerOfTwo=False
+/processorParam:MakeSquare=False
+/processorParam:TextureFormat=Color
+/processorParam:Version=3.8.5.1
+/build:Images/Splash/dbread.png
+
+#begin Audio/Sfx/Splash/dbread_slam.wav
+/importer:WavImporter
+/processor:SoundEffectProcessor
+/processorParam:Quality=Best
+/processorParam:Version=3.8.5.1
+/build:Audio/Sfx/Splash/dbread_slam.wav
+
+#begin Audio/Sfx/Splash/dbread_boom.wav
+/importer:WavImporter
+/processor:SoundEffectProcessor
+/processorParam:Quality=Best
+/processorParam:Version=3.8.5.1
+/build:Audio/Sfx/Splash/dbread_boom.wav

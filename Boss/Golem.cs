@@ -300,7 +300,7 @@ namespace Runner_Game
                         if (shieldDue) _shields++;
                         Go(next);
                         if (next == State.Armor || next == State.Glow) _storm = RandomHelper.Next(0, 2) == 0;  // a third of the time it's lasers instead of rocks
-                        if (next == State.Laser) { _laserFromRight = gap > 0; _faceLeft = !_laserFromRight; Fx?.Play(SpriteFx.Kind.Charge, Eye, 1.6f, null, false, 18 / Fx_Fps / LaserCharge, () => Eye); }  // blue charge gathers in his eye, one loop over the charge time  // always out toward the side you're on
+                        if (next == State.Laser) { _laserFromRight = gap > 0; _faceLeft = !_laserFromRight; Sfx.Play("golem_charge", 0.5f); Fx?.Play(SpriteFx.Kind.Charge, Eye, 1.6f, null, false, 18 / Fx_Fps / LaserCharge, () => Eye); }  // blue charge gathers in his eye, one loop over the charge time  // always out toward the side you're on
                         if (next == State.Jump) { _jumpFrom = X; _jumpTo = MathHelper.Clamp(playerX, 120, 760); _faceLeft = gap < 0; }
                     }
                     break;
@@ -355,7 +355,7 @@ namespace Runner_Game
 
                 case State.Walls:  // arm up, slam, he blinks out, then 2 (3 raging) walls slide in from the arena edges
                     int walls = Enraged ? 3 : 2;
-                    if (_t - dt < WallSlam && _t >= WallSlam) { _wallFar = playerX < 427 ? -1 : 1; Sfx.Play("slam", 0.7f); Fx?.Play(SpriteFx.Kind.TeleportOut, Feet, TeleportScale, null, false, 1.3f, () => Feet); }  // slams and blinks out
+                    if (_t - dt < WallSlam && _t >= WallSlam) { _wallFar = playerX < 427 ? -1 : 1; Sfx.Play("golem_teleport", 0.6f); Fx?.Play(SpriteFx.Kind.TeleportOut, Feet, TeleportScale, null, false, 1.3f, () => Feet); }  // slams and blinks out
                     for (int k = 0; k < walls; k++)
                     {
                         float at = WallSlam + WallDelay + k * WallGap;
@@ -370,7 +370,7 @@ namespace Runner_Game
                     {
                         _back = _t;
                         X = playerX < 427 ? RandomHelper.NextFloat(560, 760) : RandomHelper.NextFloat(140, 300);
-                        Fx?.Play(SpriteFx.Kind.TeleportIn, Feet, TeleportScale, null, false, 1.3f, () => Feet);
+                        Fx?.Play(SpriteFx.Kind.TeleportIn, Feet, TeleportScale, null, false, 1.3f, () => Feet); Sfx.Play("golem_teleport", 0.45f);
                     }
                     if (_back > 0 && _t > _back + 0.6f) Go(State.Idle);
                     break;
