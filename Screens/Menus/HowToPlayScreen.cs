@@ -66,7 +66,7 @@ namespace Runner_Game.Screens
 
         public HowToPlayScreen(int slide = 0)
         {
-            _slide = slide;  // the screenshot tour opens other topics
+            _slide = slide;  // topic it opens on (the smoke test opens others)
             // Popup underneath, it just covers the title
             IsPopup = true;
             TransitionOnTime = TimeSpan.FromSeconds(0.2);

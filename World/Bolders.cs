@@ -2,17 +2,12 @@ using CollisionExercise.Collisions;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Content;
 using Microsoft.Xna.Framework.Graphics;
-using Microsoft.Xna.Framework.Input;
 using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 
 namespace Runner_Game
 {
     /// <summary>
-    /// A class to help spawn the obsticals that the player will avoid
+    /// A falling spiked rock, the obstacle you dodge or smash
     /// </summary>
     public class Bolders
     {
@@ -23,12 +18,9 @@ namespace Runner_Game
         private const int FRAME_WIDTH = 128;
         private const int FRAME_HEIGHT = 128;
 
-        // Scale (128px art drawn 1:1 = same size as the old 32px x 4)
+        // Scale (128px art drawn 1:1, a bit bigger the lower it gets)
         private float baseScale = 1f;
         private float scale => baseScale * MathHelper.Lerp(0.85f, 1.05f, MathHelper.Clamp(position.Y / 470f, 0, 1));
-
-        // How fast the bolder falls down the screen
-        private const float FALL_SPEED = 250f;
 
         // Rock color variations - the gray sprite gets tinted by one of these
         public static readonly Color[] RockColors =
@@ -47,9 +39,7 @@ namespace Runner_Game
         private float rotation;
         private float spinSpeed; 
 
-        /// <summary>
-        /// This will be helpful for deleting the bolder once it has reached the bottom
-        /// </summary>
+        // Fell past the bottom, the cave deletes it
         public bool IsOffScreen { get; private set; }
 
         // Texture and position 
@@ -66,11 +56,7 @@ namespace Runner_Game
         public float FallSpeed => fallSpeed;
 
 
-        /// <summary>
-        /// Creates a new bolder above the top of the screen, centered on the given lane's X position.
-        /// The game class decides which lane to spawn in and just passes that X in here.
-        /// </summary>
-        /// <param name="laneX">The X position of the lane to spawn in</param>
+        // New rock just above the screen at laneX (the cave picks the spot), never faster than maxSpeed
         public Bolders(float laneX, float maxSpeed = float.MaxValue)
         {
             // Every rock gets its own size and speed (set first, the spawn height below uses scale)
@@ -80,7 +66,7 @@ namespace Runner_Game
             float speed = RandomHelper.Next(0, 4) == 0 ? RandomHelper.NextFloat(250f, 300f) : RandomHelper.NextFloat(120f, 240f);
             fallSpeed = MathF.Min(speed, maxSpeed);
 
-            // Start just above the screen so it falls into view instead of popping in. (Gonna add random position later instead of lanes)
+            // Start just above the screen so it falls into view instead of popping in
             position = new Vector2(laneX, -(FRAME_HEIGHT * scale));
 
             // Random color tints for the rocks (oooo color...)
@@ -91,9 +77,6 @@ namespace Runner_Game
             spinSpeed = MathHelper.ToRadians(random.Next(15, 46)) * (random.Next(2) == 0 ? -1 : 1);
         }
 
-        /// <summary>
-        /// This is colision detection of the bolder as a circle 
-        /// </summary>
         // Smaller circle for the rock hitting HIM (the old size, so near misses feel fair)
         public BoundingCircle HitBounds => new BoundingCircle(Bounds.Center, FRAME_WIDTH * scale * 0.32f);
 
@@ -109,22 +92,15 @@ namespace Runner_Game
             }
         }
 
-        /// <summary>
-        /// Loads the sprite texture using the provided ContentManager
-        /// </summary>
-        /// <param name="content">The ContentManager to load with</param>
+        // Loads the rock art
         public void LoadContent(ContentManager content)
         {
             texture = content.Load<Texture2D>("Images/Gameplay/spike_rock");
         }
 
-        /// <summary>
-        /// Updates the sprite's position
-        /// </summary>
-        /// <param name="gameTime">The GameTime</param>
+        // Falls and spins, flags itself once it's past the bottom
         public void Update(GameTime gameTime, int screenHeight)
         {
-            // Might add a speed up gimic to certain rocks 
             position.Y += fallSpeed * (float)gameTime.ElapsedGameTime.TotalSeconds;
             // Rotation...
             rotation += spinSpeed * (float)gameTime.ElapsedGameTime.TotalSeconds;
@@ -135,14 +111,10 @@ namespace Runner_Game
             }
         }
 
-        /// <summary>
-        /// Draws the sprite using the supplied SpriteBatch
-        /// </summary>
-        /// <param name="gameTime">The game time</param>
-        /// <param name="spriteBatch">The spritebatch to render with</param>
-        public void Draw(GameTime gameTime, SpriteBatch spriteBatch)
+        // Draws it spinning around its middle with its tint
+        public void Draw(SpriteBatch spriteBatch)
         {
-            // We need the rock to rotate in place not from the bottom so it dosnt float away
+            // We need the rock to rotate in place not from the bottom so it doesnt float away
             var origin = new Vector2(FRAME_WIDTH / 2f, FRAME_HEIGHT / 2f);
             var drawPos = new Vector2(position.X, position.Y - FRAME_HEIGHT * scale / 2f);
 

@@ -37,10 +37,8 @@ namespace Runner_Game.Screens
         private SparkParticleSystem _sparks;
         private float _time;
 
-        // The shopkeeper stands close to the screen (legs cut off) and breathes. Tried her as a 3D model, reverted back to the 2D art
+        // The shopkeeper stands close to the screen (legs cut off) and breathes
         private static readonly Vector2 MerchantFeet = new(60, 590);           // bottom left of the shopkeeper, below the screen so she's cut off under the knees
-        private static readonly Vector2[] Eyes = { };  // the new shopkeeper has normal eyes, no glow (the old merchant had 192,128 and 230,128)
-        private float _blinkTimer = 3f;
 
         // Tabs for each gear slot across the top, items in a 4 wide grid under them, then Gear and Back at the bottom
         private static readonly string[] TabNames = { "Weapons", "Abilities", "Augments", "Skins", "Pets" };
@@ -121,10 +119,6 @@ namespace Runner_Game.Screens
             // When leaving the shop music fades with the screen, otherwise fade the old song out and ours in
             if (!IsExiting) Music.Play(_shopMusic, 3.5f);  // the groove eases in slow
             _time += dt;
-
-            // Blink every 2-5 seconds (the eyes go dark while it's below zero)
-            _blinkTimer -= dt;
-            if (_blinkTimer < -0.12f) _blinkTimer = RandomHelper.NextFloat(2f, 5f);
 
             // A few sparks a second, drifting up and wobbling until they fade
             if (RandomHelper.Next(0, 9) == 0)
@@ -284,12 +278,6 @@ namespace Runner_Game.Screens
                 float flicker = 0.35f + 0.12f * MathF.Sin(_time * 11 + i * 2) + 0.08f * MathF.Sin(_time * 23 + i) + RandomHelper.NextFloat(-0.04f, 0.04f);
                 spriteBatch.Draw(_glow, Lamps[i], null, new Color(80, 255, 120) * flicker * TransitionAlpha, 0f, new Vector2(8), 5f, SpriteEffects.None, 0f);
             }
-            // His eyes glow, pulsing slowly (off while blinking)
-            if (_blinkTimer >= 0)
-            {
-                foreach (var eye in Eyes)
-                    spriteBatch.Draw(_glow, EyePosition(eye, breath), null, new Color(220, 255, 60) * (0.45f + 0.15f * MathF.Sin(_time * 3)) * TransitionAlpha, 0f, new Vector2(8), 2.2f, SpriteEffects.None, 0f);
-            }
             spriteBatch.End();
 
             _sparks.Opacity = TransitionAlpha;
@@ -320,8 +308,8 @@ namespace Runner_Game.Screens
             for (int t = 0; t < TabNames.Length; t++)
                 DrawButton(TabRectangle(t), TabNames[t], t == _tab, _row < 0 && t == _tab ? Color.Yellow : t == _tab ? Color.White : Color.Gray, labelFont: _tabFont);
             // which button flips the tabs, either side of them
-            Hud.PadHint(spriteBatch, font, Controls.UsingPad ? "LB" : "A", new Vector2(TabRectangle(0).X - 17, TabRectangle(0).Center.Y), TransitionAlpha);
-            Hud.PadHint(spriteBatch, font, Controls.UsingPad ? "RB" : "D", new Vector2(TabRectangle(TabNames.Length - 1).Right + 17, TabRectangle(0).Center.Y), TransitionAlpha);
+            Hud.Key(spriteBatch, font, Controls.UsingPad ? "LB" : "A", new Vector2(TabRectangle(0).X - 17, TabRectangle(0).Center.Y), TransitionAlpha);
+            Hud.Key(spriteBatch, font, Controls.UsingPad ? "RB" : "D", new Vector2(TabRectangle(TabNames.Length - 1).Right + 17, TabRectangle(0).Center.Y), TransitionAlpha);
 
             // Item panels with the icon, name, level bars and the price (or Owned / Max)
             var items = TabItems;
@@ -441,7 +429,7 @@ namespace Runner_Game.Screens
             for (int i = 0; i < items.Length; i++)
                 if (Showing(i) && PanelRectangle(i).Contains(mouse)) { shown = i; break; }
             bool padPick = Controls.UsingPad && _row >= 0 && _row < ItemRows && SelectedIndex >= 0 && SelectedIndex < items.Length && Showing(SelectedIndex);
-            if (padPick) Hud.PadHint(spriteBatch, font, "RT", new Vector2(PanelRectangle(SelectedIndex).Right - 14, PanelRectangle(SelectedIndex).Y + 10), TransitionAlpha);
+            if (padPick) Hud.Key(spriteBatch, font, "RT", new Vector2(PanelRectangle(SelectedIndex).Right - 14, PanelRectangle(SelectedIndex).Y + 10), TransitionAlpha);
             if (padPick && GamePad.GetState(PlayerIndex.One).Triggers.Right > 0.5f) { shown = SelectedIndex; mouse = PanelRectangle(shown).Center; }
             if (shown < 0 && compare && _row >= 0 && _row < ItemRows && SelectedIndex >= 0 && SelectedIndex < items.Length) { shown = SelectedIndex; mouse = PanelRectangle(shown).Center; }
             if (shown >= 0) DrawUpgradePath(items[shown], mouse, compare);
@@ -538,9 +526,6 @@ namespace Runner_Game.Screens
             var size = font.MeasureString(label) * scale;
             DrawText(label, new Vector2(rect.Center.X - size.X / 2, rect.Center.Y - size.Y / 2), textColor ?? (selected ? Color.Yellow : Color.White), scale, font);
         }
-
-        // Where an eye ends up on screen after the breathing stretch
-        private Vector2 EyePosition(Vector2 eye, float breath) => MerchantFeet + new Vector2(eye.X, -(_merchant.Height - eye.Y) * breath);
 
         // Text with a shadow so it reads on the busy background
         // Number with a black outline and shadow so it pops off the card (squashes with the card like DrawText)

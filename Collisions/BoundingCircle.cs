@@ -1,9 +1,4 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Linq;
 using Microsoft.Xna.Framework;
-using System.Text;
-using System.Threading.Tasks;
 
 namespace CollisionExercise.Collisions
 {
@@ -26,8 +21,6 @@ namespace CollisionExercise.Collisions
         /// <summary>
         /// Determines whether this bounding circle intersects with another bounding circle.
         /// </summary>
-        /// <param name="other">The bounding circle to test for intersection.</param>
-        /// <returns>true if the bounding circles intersect; otherwise, false.</returns>
         public bool CollidesWith(BoundingCircle other)
         {
             return CollisionHelper.Collides(this, other);

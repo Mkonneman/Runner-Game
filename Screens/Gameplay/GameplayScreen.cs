@@ -48,7 +48,6 @@ namespace Runner_Game.Screens
 
         // Dash cooldown icon (top right)
         private Texture2D _dashIcon;
-        private Texture2D _smashIcon;
 
         // How visible the smash range ring is (0 turns it off), set in the settings menu
         private static float SmashRingOpacity => Settings.Rocky ? 0 : Settings.SmashRingOpacity;  // Rocky: no helper ring
@@ -76,7 +75,7 @@ namespace Runner_Game.Screens
         private Texture2D _weaponIcon, _abilityIcon;
         private float _abilityCooldown, _abilityCooldownLeft;  // abilities other than Dash keep their own cooldown here (time till the next charge)
         private int _abilityStored = 1, _abilityMax = 1;      // charges ready / how many it holds (maxed Rocket Launcher holds 2)
-        private readonly MiniGolem _pet = new();              // Golemite Charm buddy
+        private readonly MiniGolem _pet = new();              // Mini Golem pet
         private float _bubbleLeft;                        // Bubble Shield is up
         private float _slowLeft;                          // Time Slow is running
         private float _safeTime;                          // can't be touched at all (bubble just popped or Phoenix Heart saved you)
@@ -94,7 +93,7 @@ namespace Runner_Game.Screens
         private const float GemDamage = 0.35f;
         private const float GemTipMin = 120f, GemTipMax = 185f;  // how far down a hanging gem reaches (his head gets to ~165 at the top of a jump, so the big ones block a full jump)
         private const float GemBuried = 0.3f;              // this much of the gem is up past the top of the screen so the curved rocky top looks stuck in the roof
-        private Texture2D _gemTexture, _diamondTexture;
+        private Texture2D _gemTexture;
         private Texture2D[] _gemZones;  // gem spike recolored per cave
         private Gem3D _gem3D;  // the diamond pickups are real 3D gems
         // Diamonds to grab, they come in little patterns
@@ -104,7 +103,6 @@ namespace Runner_Game.Screens
         private static readonly string[] PlusOne = { ".....X.", ".X..XX.", "XXX..X.", ".X...X.", "....XXX" };  // 7x5 pixel "+1"
         private float _diamondTimer = 4f;
         private const int DiamondPoints = 10;
-        private SoundEffect _pickupSound;
         // Drill cracks whatever is in front of it, it breaks once this hits 1
         private float _drillProgress;
         private (int Kind, int Index) _drillLast = (-1, -1);
@@ -205,10 +203,10 @@ namespace Runner_Game.Screens
         private Texture2D[][] _caveLayerZones;
         private Texture2D[] _floorZones, _wallZones, _spikeZones;
 
-        // The floor is a tilemap now (cut from the old floor art) so it can have gaps in it
+        // The floor is a tilemap so it can have gaps in it (each cave swaps in its own tileset)
         private Tilemap _floor;
         private const float FloorDrawDrop = 4f;           // the tile art sits a few px under where he actually stands
-        private const float FloorY = 452f;                // top of the floor tiles, same spot the old floor art sat
+        private const float FloorY = 452f;                // top of the floor tiles
         private const int GapTile = 11;
         private bool _falling;                            // fell in a gap, he's a goner
         private float FloorScroll => SpikeSpeed * Travelled(_scrollTime);
@@ -332,9 +330,7 @@ namespace Runner_Game.Screens
             _laserFireSound = _content.Load<SoundEffect>("Audio/Sfx/laser4");
             _wallWarningSound = _content.Load<SoundEffect>("Audio/Sfx/wall_alert");
             _shockwaveSound = _content.Load<SoundEffect>("Audio/Sfx/shockwave");
-            _pickupSound = _content.Load<SoundEffect>("Audio/Sfx/buy");
             _gemTexture = _content.Load<Texture2D>("Images/Gameplay/gem_spike");
-            _diamondTexture = _content.Load<Texture2D>("Images/Gameplay/diamond");
             _gem3D = new Gem3D(ScreenManager.GraphicsDevice);
             _bubbleSound = _content.Load<SoundEffect>("Audio/Sfx/bubble");
             _reviveSound = _content.Load<SoundEffect>("Audio/Sfx/revive");
@@ -367,10 +363,9 @@ namespace Runner_Game.Screens
             _lanternTexture = _content.Load<Texture2D>("Images/Gameplay/lantern");
             _glowTexture = _content.Load<Texture2D>("Images/Particles/particle");
             _dashIcon = _content.Load<Texture2D>("Images/HUD/CooldownShiftButton");
-            _smashIcon = _content.Load<Texture2D>("Images/HUD/SmashCooldownButton");
             _pixel = new Texture2D(ScreenManager.GraphicsDevice, 1, 1);
             _pixel.SetData(new[] { Color.White });
-            _floor = new Tilemap(_content, "Images/Cave/floor_tiles", "Maps/cave_floor.txt");
+            _floor = new Tilemap(_content, "Images/Cave/floor_ice", "Maps/cave_floor.txt");
             FindSwingPit();
 
             // Made once per launch, the spikes get their blue tint baked in first
@@ -395,7 +390,7 @@ namespace Runner_Game.Screens
 
 
             _scrollTime = CaveZones.Endless ? 0 : CaveZones.Story * CaveZones.ZoneLength;  // later caves start further along the clock, so they run faster and harder
-            if (Settings.CaveEnd && !CaveZones.Endless) _scrollTime = EndTime - ClearTime - 1f;  // testing: right before the door
+            if (Settings.CaveEnd && !CaveZones.Endless) _scrollTime = EndTime - ClearTime - 1f;  // testing: right before the rock wall sweep
             _startScroll = FloorScroll;
 
             // Whatever is equipped sets up the run
@@ -420,7 +415,7 @@ namespace Runner_Game.Screens
             _maxHealth = Shop.MaxHealth;
             _health = _maxHealth;
 
-            // Particle systems are updated/drawn by this screen instead of Game.Components, this allows the shakes to be applyed
+            // Particle systems are updated/drawn by this screen instead of Game.Components, so the shakes apply to them too
             _dash = new DashParticleSystem(ScreenManager.Game, _runner);
             _dash.Initialize();
             _skinFx = new SkinFx();
@@ -463,7 +458,6 @@ namespace Runner_Game.Screens
             Iris.Center = new Vector2(_runner.Bounds.X + _runner.Bounds.Width / 2, _runner.Bounds.Y + _runner.Bounds.Height / 2);
             Banner.Update(frame);
             if (RunStats.CountingDown(frame) || HitStop.Frozen(frame)) return;
-            if (Photo && (_photoT += frame) >= 6) { if (!_staged) StagePhoto(); return; }  // shortcut: temp UI photo, frozen once staged
             RunStats.Update(frame, _score);
             int zone = CaveZones.At(_scrollTime).From;
             if (zone != _bannerZone)
@@ -521,7 +515,7 @@ namespace Runner_Game.Screens
             _fx.Shift(-_scrollStep);
             UpdateSweep();
             RunStats.Distance += _scrollStep;
-            UpdateEnding(dt);
+            UpdateEnding();
             if (_isGameOver) return;
             if (_scrollTime >= CaveZones.ZoneLength) Achievements.Unlock("orange");
             if (_scrollTime >= CaveZones.ZoneLength * 2) Achievements.Unlock("green");
@@ -1212,7 +1206,7 @@ namespace Runner_Game.Screens
 
         private float SmashReach() => _weapon switch { ItemId.Pickaxe => Shop.PickReach, ItemId.QuakeHammer => 120f, ItemId.Hammer => Shop.HammerReach, _ => WallReach };
 
-        // Golemite Charm buddy: walks beside him, goes after floor gems and low rocks just ahead when its fist is ready
+        // Mini Golem pet: walks beside him, goes after floor gems and low rocks just ahead when its fist is ready
         private void UpdatePet(float dt)
         {
             float me = _runner.Position.X;
@@ -1247,7 +1241,7 @@ namespace Runner_Game.Screens
         /// <summary>
         /// Runs the end of the level, clears obstacles, then once the wall covers the screen he's in the boss arena
         /// </summary>
-        private void UpdateEnding(float dt)
+        private void UpdateEnding()
         {
             float width = ScreenManager.GraphicsDevice.Viewport.Width;
             if (_endPhase == 0 && !CaveZones.Endless && _scrollTime >= EndTime - ClearTime)  // endless never ends
@@ -1466,36 +1460,6 @@ namespace Runner_Game.Screens
                     p = next;
                 }
             }
-        }
-
-
-        // shortcut: temp UI photo (--photo), one frozen blue cave moment: mid jump swinging at a rock, a spike pit and a spike ahead. Delete after
-        public static bool Photo;
-        private float _photoT;
-        private bool _staged;
-        private void StagePhoto()
-        {
-            _staged = true;
-            float rx = 200;  // his spot, left side so everything fits ahead
-            bool Gap(float x) => _floor.TileAtLooping(0, FloorScroll, x, FloorTile) == GapTile;
-            for (float t = 30; t < 85; t += 0.01f)  // slide the clock till a hole sits ahead of him (still the blue cave)
-            {
-                _scrollTime = t;
-                if (Gap(rx + 270) && Gap(rx + 300) && !OverGap(rx, 120) && !OverGap(rx + 490, 90)) break;
-            }
-            _spikes.Clear(); _bolders.Clear(); _gems.Clear(); _diamonds.Clear(); _lasers.Clear(); _icicles.Clear(); _shards.Clear();
-            _vines.Clear(); _mushrooms.Clear(); _coinPops.Clear(); _pluses.Clear(); _quakes.Clear(); _rockets.Clear();
-            _spikes.Add((rx + 490, false));
-            _runner.Bounce(0.15f);  // near the top of the jump
-            _runner.Position = new Vector2(rx, _runner.GroundY - 85);
-            if (_weapon is not (ItemId.Hammer or ItemId.Pickaxe or ItemId.QuakeHammer)) _weapon = ItemId.Hammer;
-            _swipeReach = SmashReach();
-            _swipeLeft = SwipeLength * 0.74f;  // arc tip just in front of him, a little above
-            void Rock(Vector2 at) { var b = new Bolders(at.X); b.LoadContent(_content); b.Position += at - b.Bounds.Center; _bolders.Add(b); }
-            var dir = new Vector2(MathF.Cos(MathHelper.ToRadians(-10)), MathF.Sin(MathHelper.ToRadians(-10)));
-            Rock(SmashPoint() + dir * _swipeReach * 1.05f);
-            Rock(new Vector2(rx + 300, 170));
-            Rock(new Vector2(rx + 560, 70));
         }
 
         // Circle outline made of small square dots
@@ -1971,7 +1935,7 @@ namespace Runner_Game.Screens
             // Draw the bolders
             foreach (var bolder in _bolders)
             {
-                bolder.Draw(gameTime, spriteBatch);
+                bolder.Draw(spriteBatch);
             }
 
             spriteBatch.End();
@@ -2064,7 +2028,6 @@ namespace Runner_Game.Screens
             // Ability and weapon icons in the top right (whatever is equipped)
             bool dash = _ability == ItemId.Dash;
             var tray = Hud.TrayAt(viewport.Width);
-            if (!Photo) {  // shortcut: temp, the UI photo leaves the tray out
             Hud.DrawTray(spriteBatch, tray, TransitionAlpha);
             DrawCooldownIcon(_abilityIcon, Hud.TraySlot(tray, 0), dash ? _runner.DashCooldownLeft : _abilityStored > 0 ? 0 : _abilityCooldownLeft, dash ? _runner.DashCooldown : _abilityCooldown, Controls.Label(PlayerAction.Dash), dash ? _runner.DashStored : _abilityStored, dash ? Runner.DashMax : _abilityMax, dash ? _runner.DashRefill : 1 - _abilityCooldownLeft / _abilityCooldown);
             DrawCooldownIcon(_weaponIcon, Hud.TraySlot(tray, 1), _smashCooldownLeft, SmashCooldown, Controls.Label(PlayerAction.Smash), max: _weapon == ItemId.Drill ? 0 : 1);  // the drill's plate shows fuel instead
@@ -2074,7 +2037,6 @@ namespace Runner_Game.Screens
                 var bar = Hud.TrayBar(Hud.TraySlot(tray, 1));  // on the plate under it
                 spriteBatch.Draw(_pixel, new Rectangle(bar.X - 1, bar.Y - 1, bar.Width + 2, bar.Height + 2), Color.Black * 0.7f * TransitionAlpha);
                 spriteBatch.Draw(_pixel, new Rectangle(bar.X, bar.Y, (int)(bar.Width * _fuel / _fuelMax), bar.Height), (_overheated ? Color.OrangeRed : Color.Gold) * TransitionAlpha);
-            }
             }
             // Cave progress bar at the top, one rounded chunk per cave color, a glow rides the front of the fill
             {

@@ -7,7 +7,7 @@ namespace Runner_Game
 {
     /// <summary>
     /// Story: each cave is its own run picked on the map (blue, ember, moss, then the void), with a boss at the end
-    /// Endless: the colors keep cycling, no door
+    /// Endless: the colors keep cycling, no boss
     /// </summary>
     public static class CaveZones
     {
@@ -47,7 +47,7 @@ namespace Runner_Game
             (250f, new Color(120, 60, 190), 0.75f),   // the void, story only (near black stone, purple light)
         };
 
-        public const int StoryCount = 3;  // the normal run is blue, ember, moss, then the door
+        public const int StoryCount = 3;  // the normal run is blue, ember, moss, then the golem
         public static bool Endless;       // set by the title's Endless button, Play Again keeps it
         public static int Count => Endless ? 6 : StoryCount;  // endless cycles the first 6 colors, never the void
         public static int Kind(int zone) => zone == VoidZone ? 3 : zone % StoryCount;  // which story cave's hazards / music a zone uses (3 = void)
@@ -81,12 +81,17 @@ namespace Runner_Game
             var source = new Color[texture.Width * texture.Height];
             texture.GetData(source);
             var versions = new Texture2D[Zones.Length];
-            for (int z = 0; z < Zones.Length; z++)
+            var pixels = new Color[Zones.Length][];
+            var t = tint ?? Color.White;
+            System.Threading.Tasks.Parallel.For(0, Zones.Length, z =>  // each zone's shading is plain math, so they all run at once
             {
-                var pixels = new Color[source.Length];
-                for (int i = 0; i < source.Length; i++) pixels[i] = Shade(source[i], tint ?? Color.White, Zones[z]);
+                var p = pixels[z] = new Color[source.Length];
+                for (int i = 0; i < source.Length; i++) p[i] = Shade(source[i], t, Zones[z]);
+            });
+            for (int z = 0; z < Zones.Length; z++)  // the textures get made back on the main thread, the graphics card wants that
+            {
                 versions[z] = new Texture2D(texture.GraphicsDevice, texture.Width, texture.Height);
-                versions[z].SetData(pixels);
+                versions[z].SetData(pixels[z]);
             }
             Cache[key] = versions;
             return versions;

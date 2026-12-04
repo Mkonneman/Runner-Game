@@ -3,7 +3,7 @@ using Microsoft.Xna.Framework;
 namespace Runner_Game
 {
     /// <summary>
-    /// A single particle, holds inportant data about its traits
+    /// A single particle, holds important data about its traits
     /// </summary>
     public class Particle
     {

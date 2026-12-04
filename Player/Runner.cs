@@ -2,17 +2,12 @@ using CollisionExercise.Collisions;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Content;
 using Microsoft.Xna.Framework.Graphics;
-using Microsoft.Xna.Framework.Input;
 using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 
 namespace Runner_Game
 {
     /// <summary>
-    /// A class for the player to controle the runner
+    /// The player: runs, jumps, dashes and swings
     /// </summary>
     public class Runner : IParticleEmitter
     {
@@ -27,8 +22,6 @@ namespace Runner_Game
         // Scale
         private float scale = 4f;
         public float Scale { get => scale; set => scale = value; }  // the arena shrinks him so the room looks bigger
-
-        // Creates input dectecing variables to detect and hold what input is gathered 
 
         // Texture and position 
         private Texture2D texture;
@@ -56,9 +49,9 @@ namespace Runner_Game
         public void Knock(float speed) { knock = speed; if (!isJumping) { isJumping = true; verticalSpeed = -JUMP_SPEED * 0.45f; } }  // little hop backward               // arena: he turns around when walking left
         private SpriteEffects Flip => FlipToFacing && facing < 0 ? SpriteEffects.FlipHorizontally : SpriteEffects.None;
 
-        // Dash: This is quick burst in the direction he's moving, its tied to a cooldown
+        // Dash: a quick burst in the direction he's moving, its tied to a cooldown
         private const float DASH_SPEED = 1400f;
-        private const float DASH_TIME = 0.15f;   // How long the burst lasts (Might let this be upgraded)
+        private const float DASH_TIME = 0.15f;   // How long the burst lasts
         public float DashCooldown = MathF.Abs(Shop.Value(ItemId.Dash));   // Seconds before he can dash again (upgradable in the shop)
         public bool CanDash = true;                            // only when Dash is the equipped ability
         private float dashTimeLeft;
@@ -74,7 +67,6 @@ namespace Runner_Game
         private const float JUMP_SPEED = 1000f;  // Upward speed 
         private const float GRAVITY = 2600f;     // Gravity
         private const float GROUND_Y = 475f;     // His feet on the cave floor
-        private const int JUMP_FRAME = 2;        // Freezes the player run animation when jumping
         private float verticalSpeed;
         private bool isJumping;
         private bool isFalling;                  // Fell in a gap, no landing anymore
@@ -120,9 +112,7 @@ namespace Runner_Game
             position.Y = GroundY;
         }
 
-        /// <summary>
-        /// Gets the bounding rectangle of the sprite, adjusted for its position and scale
-        /// </summary>
+        // His hitbox, a bit smaller than the art
         public BoundingRectangle Bounds
         {
             get
@@ -136,34 +126,26 @@ namespace Runner_Game
             }
         }
 
-        /// <summary>
-        /// Loads the sprite texture using the provided ContentManager
-        /// </summary>
-        /// <param name="content">The ContentManager to load with</param>
+        // Loads the worn skin's sheets
         public void LoadContent(ContentManager content)
         {
             Skin = Shop.Equipped(Slot.Skin);
             string skin = Shop.SkinFolder(Skin);  // whatever skin is on
             texture = content.Load<Texture2D>(skin + "/run");
             shootTexture = content.Load<Texture2D>(skin + "/shoot");  // pack pistol pose with the rocket launcher stitched on
-            crouchTexture = content.Load<Texture2D>("Images/Gameplay/player_crouch");
             movesTexture = content.Load<Texture2D>(skin + "/moves");
         }
 
-        /// <summary>
-        /// Updates the sprite's position based on user input
-        /// </summary>
-        /// <param name="gameTime">The GameTime</param>
-        // When set he walks himself to this X and ignores the controls (the end door cutscene)
+        // When set he walks himself to this X and ignores the controls (walking into the arena, out after a win)
         public float? AutoWalkTo;
 
         // Seconds left showing the rocket launcher pose (frame 0 kicked back with a flash, then frame 1)
         public float ShootTime;
         public const float ShootPose = 0.4f;
-        private Texture2D shootTexture, crouchTexture, movesTexture;
+        private Texture2D shootTexture, movesTexture;
         public ItemId? Skin { get; private set; }  // the skin these textures came from
 
-        // player_moves.png, the same explorer from the hero pack: 0 stand, 1-5 crouch (down then back up), 6-13 jump (rising to falling), 14-15 landing
+        // The skin's moves sheet, the same explorer from the hero pack: 0 stand, 1-5 crouch (down then back up), 6-13 jump (rising to falling), 14-15 landing
         private const int M_STAND = 0, M_CROUCH = 1, M_AIR = 6, M_AIR_FRAMES = 8, M_LAND = 14;
         private float crouchAmount;   // 0 standing, 1 all the way down
         private float landTime;       // little squat right after touching down
@@ -174,7 +156,6 @@ namespace Runner_Game
 
         // In the arena he can stand still, then he holds the legs-together frame instead of running in place
         public bool IdleWhenStill;
-        private const int IDLE_FRAME = 6;
         private bool moving;
         public bool IsMoving => moving || !IdleWhenStill;  // caves always count as running
 
@@ -182,6 +163,7 @@ namespace Runner_Game
         public Vector2 Hand => position + new Vector2(6 * (FlipToFacing ? facing : 1), 20 - FRAME_HEIGHT) * scale;  // his front hand, about where it swings while running
         public Vector2 Muzzle => position + new Vector2((46 - FRAME_WIDTH / 2f) * (FlipToFacing ? facing : 1), 17 - FRAME_HEIGHT) * scale;
 
+        // Moves him from the controls (or the auto walk), jumping, dashing and gravity
         public void Update(GameTime gameTime)
         {
             // Helps detect the players velocity for particles
@@ -276,11 +258,7 @@ namespace Runner_Game
 
 
 
-        /// <summary>
-        /// Draws the sprite using the supplied SpriteBatch
-        /// </summary>
-        /// <param name="gameTime">The game time</param>
-        /// <param name="spriteBatch">The spritebatch to render with</param>
+        // Draws him with whatever pose fits: run, jump, crouch, land or the launcher kick
         public void Draw(GameTime gameTime, SpriteBatch spriteBatch)
         {
             float dt = (float)gameTime.ElapsedGameTime.TotalSeconds;
@@ -294,7 +272,7 @@ namespace Runner_Game
             wasJumping = isJumping;
             landTime -= dt;
 
-            int move = -1;  // frame from player_moves, -1 = use the run sheet
+            int move = -1;  // frame from the moves sheet, -1 = use the run sheet
             if (Hovering || airHover) move = M_AIR + (int)(0.45f * M_AIR_FRAMES);  // hovering holds the top of the jump pose
             else if (isJumping)
             {

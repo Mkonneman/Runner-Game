@@ -1,6 +1,5 @@
 using System;
 using Microsoft.Xna.Framework;
-using Microsoft.Xna.Framework.Graphics;
 
 namespace Runner_Game.Screens
 {
@@ -45,7 +44,7 @@ namespace Runner_Game.Screens
                 int c0 = k * cols + _swingCol;
                 float from = c0 * Tilemap.TileSize, to = from + _swingCols * Tilemap.TileSize;
                 if (to < FloorScroll - 100) continue;
-                if (FloorTile(c0 + _swingCols / 2, 12) != GapTile) continue;  // filled in this loop (or near the start / the door)
+                if (FloorTile(c0 + _swingCols / 2, 12) != GapTile) continue;  // filled in this loop (or near the start / the end)
                 return (from, to);
             }
             return null;

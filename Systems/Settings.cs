@@ -1,4 +1,3 @@
-using Microsoft.Xna.Framework.Audio;
 using Microsoft.Xna.Framework.Media;
 
 namespace Runner_Game
@@ -63,7 +62,7 @@ namespace Runner_Game
         public static bool Invincible;      // testing: nothing hurts, holes don't drop you
         public enum Obstacle { Off, Walls, Spikes, Rocks, Lasers, Crystals, Icicles, Vines, Mushrooms, VineSwing }
         public static Obstacle OnlySpawn;   // testing: only this shows up, over and over
-        public static bool CaveEnd;         // testing: start near the end of the cave, right before the door
+        public static bool CaveEnd;         // testing: start near the end of the cave, right before the rock wall sweep
         public static bool PadUi;           // testing: every prompt shows Xbox buttons, even on keyboard
         public static bool ShowHitboxes;  // testing: outlines on the boss fight hitboxes (F3 flips it in the arena)
     }

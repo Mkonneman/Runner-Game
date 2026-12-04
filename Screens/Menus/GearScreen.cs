@@ -396,7 +396,7 @@ namespace Runner_Game.Screens
             var pickRect = _area == 0 ? SlotRectangle(Math.Min(_index, Spots.Length - 1)) : BagRectangle(Math.Min(_index, Math.Max(0, bag.Length - 1)));
             if (Controls.UsingPad && _dragging == null && padPick != null)
             {
-                Hud.PadHint(spriteBatch, font, "RT", new Vector2(pickRect.Right - 4, pickRect.Y + 2), a);
+                Hud.Key(spriteBatch, font, "RT", new Vector2(pickRect.Right - 4, pickRect.Y + 2), a);
                 if (GamePad.GetState(PlayerIndex.One).Triggers.Right > 0.5f) { _hover = padPick; mouse = new Point(pickRect.Center.X, pickRect.Bottom); }
             }
 

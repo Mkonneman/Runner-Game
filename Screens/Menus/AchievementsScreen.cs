@@ -71,7 +71,7 @@ namespace Runner_Game.Screens
                 bool got = Achievements.Has(award.Id);
                 int y = RowY + i * RowH;
                 if (i % 2 == 0) spriteBatch.Draw(_pixel, new Rectangle(92, y - 2, 670, RowH), Color.White * 0.04f * a);
-                Achievements.DrawTrophy(spriteBatch, _pixel, new Vector2(103, y), a, got, 0.7f);  // gold or grey
+                Achievements.DrawTrophy(spriteBatch, new Vector2(103, y), a, got, 0.7f);  // gold or grey
                 Text(award.Name, new Vector2(140, y + 2), got ? new Color(255, 210, 70) : Color.Gray, 0.36f);
                 Text(award.Desc, new Vector2(300, y + 4), got ? Color.White : Color.Gray * 0.8f, 0.3f);
                 string reward = (got ? "Got " : "") + $"{award.Gems}g" + (award.Skin is ItemId s ? $" + {Shop.Get(s).Name}" : "");

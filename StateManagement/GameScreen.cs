@@ -12,14 +12,8 @@ namespace Runner_Game.StateManagement
     public abstract class GameScreen
     {
         /// <summary>
-        /// Indicates if this screen is a popup
+        /// Indicates if this screen is a popup (the screen under it stays drawn)
         /// </summary>
-        /// <remarks>
-        /// Normally when a new screen is brought over another,
-        /// the covered screen will transition off.  However, this
-        /// bool indicates the covering screen is only a popup, and
-        /// the covered screen will remain partially visible
-        /// </remarks>
         public bool IsPopup { get; protected set; }
 
         /// <summary>
@@ -35,7 +29,6 @@ namespace Runner_Game.StateManagement
         /// <summary>
         /// The screen's position in the transition
         /// </summary>
-        /// <value>Ranges from 0 to 1 (fully on to fully off)</value>
         protected float TransitionPosition { get; set; } = 1;
 
         /// <summary>
@@ -49,16 +42,8 @@ namespace Runner_Game.StateManagement
         public ScreenState ScreenState { get; set; } = ScreenState.TransitionOn;
 
         /// <summary>
-        /// Indicates the screen is exiting for good (not simply obscured)
+        /// Indicates the screen is exiting for good (not just covered up), it removes itself once its fade finishes
         /// </summary>
-        /// <remarks>
-        /// There are two possible reasons why a screen might be transitioning
-        /// off. It could be temporarily going away to make room for another
-        /// screen that is on top of it, or it could be going away for good.
-        /// This property indicates whether the screen is exiting for real:
-        /// if set, the screen will automatically remove itself as soon as the
-        /// transition finishes.
-        /// </remarks>
         public bool IsExiting { get; protected internal set; }
 
         /// <summary>
@@ -133,10 +118,6 @@ namespace Runner_Game.StateManagement
         /// <summary>
         /// Updates the TransitionPosition property based on the time
         /// </summary>
-        /// <param name="gameTime">an object representing time in the game</param>
-        /// <param name="time">The amount of time the transition should take</param>
-        /// <param name="direction">The direction of the transition</param>
-        /// <returns>true if still transitioning, false if the transition is done</returns>
         private bool UpdateTransitionPosition(GameTime gameTime, TimeSpan time, int direction)
         {
             // How much should we move by?
@@ -163,19 +144,16 @@ namespace Runner_Game.StateManagement
         /// Handles input for this screen.  Only called when the screen is active,
         /// and not when another screen has taken focus.
         /// </summary>
-        /// <param name="gameTime">An object representing time in the game</param>
-        /// <param name="input">An object representing input</param>
         public virtual void HandleInput(GameTime gameTime, InputState input) { }
 
         /// <summary>
         /// Draws the GameScreen.  Only called with the screen is active, and not
         /// when another screen has taken the focus.
         /// </summary>
-        /// <param name="gameTime">An object representing time in the game</param>
         public virtual void Draw(GameTime gameTime) { }
 
         /// <summary>
-        /// This method tells the screen to exit, allowing it time to transition off
+        /// Tells the screen to exit, giving it time to fade off first
         /// </summary>
         public void ExitScreen()
         {

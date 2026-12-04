@@ -11,7 +11,7 @@ namespace Runner_Game
     public static class Banner
     {
 
-        private const float DropTime = 0.5f, HoldTime = 1.1f, FadeTime = 0.45f, RestY = 62f, Scale = 0.7f;
+        private const float DropTime = 0.5f, HoldTime = 1.1f, FadeTime = 0.45f, RestY = 62f;
         private static string _text;     // the area's name written out in its color
         private static Color _textColor, _edge;
         private static SpriteFont _font;

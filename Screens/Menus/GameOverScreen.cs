@@ -11,7 +11,7 @@ namespace Runner_Game.Screens
     /// <summary>
     /// What ended the run, picks which pun list the death screen uses
     /// </summary>
-    public enum DeathCause { Rock, Spike, Wall, Laser, Hole, Door, Crystal, Icicle, Vine, Mushroom, Golem, Bat, Dragon, Plant }  // Door = made it to the end (not really a death lol)
+    public enum DeathCause { Rock, Spike, Wall, Laser, Hole, Door, Crystal, Icicle, Vine, Mushroom, Golem, Bat, Dragon, Plant }  // Door = beat the golem, the run is cleared (not really a death lol)
 
     /// <summary>
     /// The game over screen (a popup over the frozen game)

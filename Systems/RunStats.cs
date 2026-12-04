@@ -7,7 +7,7 @@ namespace Runner_Game
 {
     /// <summary>
     /// Everything about the run going on right now: the stats for the summary, the combo, the "+points" pop by the score and the 3 2 1 countdown
-    /// Caves and the arena share it so a run that walks through the door keeps its combo and stats
+    /// Caves and the arena share it so a run that sweeps into the arena keeps its combo and stats
     /// </summary>
     public static class RunStats
     {

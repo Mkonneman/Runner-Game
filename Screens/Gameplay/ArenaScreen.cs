@@ -11,15 +11,14 @@ using Runner_Game.StateManagement;
 namespace Runner_Game.Screens
 {
     /// <summary>
-    /// Past the door, a narrow grey rock passage (about a third of a cave) with boulders rolling in from the right at 3 heights
+    /// After the cave, a narrow grey rock passage (about a third of a cave) with boulders rolling in from the right at 3 heights
     /// The hallway floor is flat, crouch under the high boulders. At the end it opens into the arena with rolling hills and the Stone Golem
     /// Same cave art greyed out with the same parallax, the top and bottom of the screen are cut off so the passage is narrow
     /// </summary>
     public class ArenaScreen : GameScreen
     {
         private ContentManager _content;
-        private Texture2D _backdrop;  // each cave boss's own arena art (the golem keeps the grey hallway)
-        private Texture2D _wall, _pillars, _arena, _rock, _boulder, _skull, _pixel, _golemArt, _golemRageArt, _weakArrows;
+        private Texture2D _wall, _pillars, _rock, _boulder, _skull, _pixel, _golemArt, _golemRageArt, _weakArrows;
 
         // His weapon from the run, tap the smash button to swing (holding it crouches, hallway only)
         private Texture2D _hammer, _iceHammer, _pickaxe, _smashIcon;
@@ -89,7 +88,7 @@ namespace Runner_Game.Screens
             _ghostFill = _boss.BarFill;
             _ghostLeft = MathF.Max(0, _ghostLeft - dt);
         }
-        private float Progress => _scroll / HallLength;  // 0 at the door, 1 at the arena
+        private float Progress => _scroll / HallLength;  // 0 at the start, 1 at the arena
 
         private float _health = 1f, _hurtTime, _shakeTime;
 
@@ -98,7 +97,7 @@ namespace Runner_Game.Screens
         private Texture2D _abilityIcon, _rocketTexture;
         private float _abilityCooldown, _abilityLeft, _bubbleLeft, _slowLeft;
         private int _abilityStored = 1, _abilityMax = 1;  // charges (maxed Rocket Launcher holds 2)
-        private readonly MiniGolem _pet = new();          // Golemite Charm buddy
+        private readonly MiniGolem _pet = new();          // Mini Golem pet
         private readonly List<(Vector2 Pos, float Angle)> _rockets = new();
         private readonly List<(float X, int Dir)> _quakes = new();  // Quake Hammer shockwaves along the arena floor
         private float _maxHealth = 1f;
@@ -131,7 +130,6 @@ namespace Runner_Game.Screens
             var lair = ScreenManager.Game.Content;
             _wall = CaveZones.Recolor(lair.Load<Texture2D>("Images/Arena/cave_wall_grey"))[CaveZones.VoidZone];
             _pillars = CaveZones.Recolor(lair.Load<Texture2D>("Images/Arena/cave_pillars_grey"))[CaveZones.VoidZone];
-            _arena = CaveZones.Recolor(lair.Load<Texture2D>("Images/Arena/arena"))[CaveZones.VoidZone];
             _rock = _content.Load<Texture2D>("Images/Gameplay/spike_rock");
             _boulder = _content.Load<Texture2D>("Images/Arena/boulder");
             _skull = _content.Load<Texture2D>("Images/Arena/skull");
@@ -160,7 +158,6 @@ namespace Runner_Game.Screens
             _skinFx = new SkinFx();
             if (MiniGolem.Active) _pet.Load(_content);
             _golem.Load(_content);
-            _gem3D = new Gem3D(ScreenManager.GraphicsDevice);
             _laserSound = _content.Load<SoundEffect>("Audio/Sfx/laser4");
             _thudSound = _content.Load<SoundEffect>("Audio/Sfx/shockwave");
             _crash = new CrashParticleSystem(ScreenManager.Game, 5);
@@ -208,8 +205,6 @@ namespace Runner_Game.Screens
                 _wall = CaveZones.Recolor(shared.Load<Texture2D>("Images/Cave/cave_wall"))[_cave];
                 _pillars = CaveZones.Recolor(shared.Load<Texture2D>("Images/Cave/cave_pillars"))[_cave];
                 _floor.Tileset = shared.Load<Texture2D>("Images/Cave/floor_" + new[] { "ice", "lava", "moss" }[_cave]);
-                // shortcut: painted arenas off for now, they fight in front of their cave's colored walls; uncomment to bring them back
-                // _backdrop = _content.Load<Texture2D>("Images/Arena/" + new[] { "bat", "dragon", "plant" }[_cave] + "_arena");  // all 3 have their floor edge at y 385
             }
             _abilityCooldown = _ability switch { ItemId.PatchUp => 25f, ItemId.BubbleShield => Shop.BubbleCooldown, ItemId.TimeSlow => 20f, ItemId.RocketLauncher => MathF.Abs(Shop.Value(ItemId.RocketLauncher)), _ => 1f };
             _abilityStored = _abilityMax = Shop.AbilityCharges(_ability);
@@ -759,8 +754,6 @@ namespace Runner_Game.Screens
             ScreenManager.AddScreen(new GameOverScreen(this, _score, cause));
         }
 
-        private Gem3D _gem3D;    // spinning gem next to the gem count, like the caves
-
         // Break kick from the caves, the frame shoves and tilts toward the hit then settles
         private const float KickTime = 0.35f;
         private float _kickLeft, _kickStrength = 1f;
@@ -797,10 +790,8 @@ namespace Runner_Game.Screens
             float wallOffset = _scroll * 30f / 260f % _wall.Width, pillarOffset = _scroll * 80f / 260f % _pillars.Width;
             float lift = FloorY - 452f;  // the cave art is drawn for a floor at 452
             spriteBatch.Draw(_pixel, new Rectangle(0, 0, viewport.Width, viewport.Height), CeilingColor * TransitionAlpha);
-            if (_backdrop != null) spriteBatch.Draw(_backdrop, new Rectangle(0, 0, viewport.Width, (int)(480 * ShapeBoss.Floor / 385)), Color.White * TransitionAlpha);  // stretched taller so its floor edge (y 385 in the art) lands on the floor tiles
-            else for (float x = -wallOffset; x < viewport.Width; x += _wall.Width)
+            for (float x = -wallOffset; x < viewport.Width; x += _wall.Width)
                 spriteBatch.Draw(_wall, new Rectangle((int)x, (int)(lift + 60), _wall.Width, viewport.Height - (int)(lift + 60)), Color.White * 0.6f * TransitionAlpha);  // stretched down to the bottom
-            if (_backdrop == null)  // the painted arenas have their own rocks, the blocky pillar layer on top looked pasted on
             for (float x = -pillarOffset; x < viewport.Width; x += _pillars.Width)
                 spriteBatch.Draw(_pillars, new Rectangle((int)x, (int)(lift + 60), _pillars.Width, viewport.Height - (int)(lift + 60)), Color.White * TransitionAlpha);
 

@@ -1,5 +1,4 @@
 using Microsoft.Xna.Framework;
-using Microsoft.Xna.Framework.Graphics;
 
 namespace Runner_Game
 {
@@ -32,8 +31,6 @@ namespace Runner_Game
         /// <summary>
         /// Setup for how I want the particles to burst outward
         /// </summary>
-        /// <param name="p"> The particle fed in </param>
-        /// <param name="where"> Where the shard spawns </param>
         protected override void InitializeParticle(Particle p, Vector2 where)
         {
             // Mostly upward and outward, so shards pop up then fall
@@ -53,8 +50,6 @@ namespace Runner_Game
         /// <summary>
         /// Helps showcase the fade
         /// </summary>
-        /// <param name="Images/Particles/particle"> Particle fed in </param>
-        /// <param name="dt"> Keeps motion the same speed at any frame rate </param>
         protected override void UpdateParticle(Particle particle, float dt)
         {
             base.UpdateParticle(particle, dt);

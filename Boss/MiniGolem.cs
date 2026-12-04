@@ -7,7 +7,7 @@ using Microsoft.Xna.Framework.Graphics;
 namespace Runner_Game
 {
     /// <summary>
-    /// Golemite Charm pet: a tiny golem that walks at your side, runs over to punch stuff when its fist is ready
+    /// Mini Golem pet: a tiny golem that walks at your side, runs over to punch stuff when its fist is ready
     /// (rocks and gems in the caves, the boss in the arena), then comes back. Hits harder / more often each level
     /// </summary>
     public class MiniGolem

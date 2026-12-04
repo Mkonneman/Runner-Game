@@ -154,8 +154,8 @@ namespace Runner_Game.Screens
             _cave = content.Load<Texture2D>("Images/Menu/menu_cave");
             _pixel = new Texture2D(ScreenManager.GraphicsDevice, 1, 1);
             _pixel.SetData(new[] { Color.White });
-            _button = content.Load<Texture2D>("Images/Menu/title_button");
-            _leaderFont = content.Load<SpriteFont>("Fonts/LeaderFont");  // the other screens keep the old button
+            _button = content.Load<Texture2D>("Images/Menu/title_button");  // the title's own button, the other screens keep the plain one
+            _leaderFont = content.Load<SpriteFont>("Fonts/LeaderFont");
             foreach (var (label, file) in new[] { ("Shop", "shop"), ("Gear", "gear"), ("Trophies", "trophy"), ("How to Play", "help"), ("Settings", "settings"), ("Endless", "endless"), ("Map", "map") })
                 _icons[label] = content.Load<Texture2D>("Images/Menu/title_" + file);
             _logo = content.Load<Texture2D>("Images/Menu/logo");
@@ -310,7 +310,7 @@ namespace Runner_Game.Screens
             if (click && MapButton.Contains(mouse.Position)) open = 6;
             if (!_enteringCave && click && Achievements.Has("golem") && EndlessButton.Contains(mouse.Position))
             {
-                // Endless, the caves just keep cycling colors, no door or boss
+                // Endless, the caves just keep cycling colors, no boss
                 Sfx.Play("menu_pick", 0.5f, 0f);
                 CaveZones.Endless = true;
                 _enteringCave = true;

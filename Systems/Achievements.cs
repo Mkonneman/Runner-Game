@@ -97,7 +97,7 @@ namespace Runner_Game
             spriteBatch.Draw(pixel, box, new Color(40, 30, 10));
             spriteBatch.Draw(pixel, new Rectangle(box.X, box.Y, box.Width, 3), new Color(255, 200, 60));  // gold trim
             spriteBatch.Draw(pixel, new Rectangle(box.X, box.Bottom - 3, box.Width, 3), new Color(255, 200, 60));
-            DrawTrophy(spriteBatch, pixel, new Vector2(box.X + 14, box.Y + 14));
+            DrawTrophy(spriteBatch, new Vector2(box.X + 14, box.Y + 14));
 
             string reward = $"+{_showing.Gems} gems" + (_showing.Skin is ItemId s ? $" + {Shop.Get(s).Name} skin" : "");
             Text(spriteBatch, font, "Achievement: " + _showing.Name, new Vector2(box.X + 58, box.Y + 8), new Color(255, 210, 70), 0.42f);
@@ -107,7 +107,7 @@ namespace Runner_Game
 
         // The gold cup (grey when it's still locked), about 32px tall at scale 1
         public static Texture2D Cup;
-        public static void DrawTrophy(SpriteBatch spriteBatch, Texture2D pixel, Vector2 at, float alpha = 1f, bool gold = true, float scale = 1f)
+        public static void DrawTrophy(SpriteBatch spriteBatch, Vector2 at, float alpha = 1f, bool gold = true, float scale = 1f)
         {
             if (Cup == null) return;
             float h = 32 * scale, w = h * Cup.Width / Cup.Height;

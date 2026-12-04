@@ -8,7 +8,7 @@ namespace Runner_Game
     /// The 3 gear slots, one item equipped in each
     /// </summary>
     // Skin is just looks, picked in the shop (not in Gear). Armor = augments, there's two spots (Armor2 is the second one).
-    // Health is the shop's max health upgrade, never worn. Pet walks with you (the mini golem, more later)
+    // Health is the shop's max health upgrade, never worn. Pet walks with you (the mini golem)
     public enum Slot { Weapon, Ability, Armor, Skin, Armor2, Health, Pet }
 
     /// <summary>
@@ -33,12 +33,12 @@ namespace Runner_Game
         public ItemId Id;
         public string Name;
         public Slot Slot;
-        public string Icon;           // texture path, swap these for your own art
+        public string Icon;           // texture path
         public int Price;             // gems to buy it (0 = you start with it)
         public int UpgradePrice;      // each level costs this times the level you're on
         public float[] Values;        // the stat at level 1, 2, 3... (one value = can't be upgraded)
         public Func<float, string> Show;
-        public bool InShop = true;    // flip this to hide it from the shop (for unlocking stuff later on)
+        public bool InShop = true;    // flip this to hide it from the shop
         public ItemId? BaseSkin;      // recolored skins: the skin they came from (its flair, and they sit next to it in the shop)
         public Color[] Fx;            // recolored skins: colors their flair particles use instead
         public int MaxLevel => Values.Length;
@@ -50,7 +50,7 @@ namespace Runner_Game
     /// </summary>
     public static class Shop
     {
-        // Grouped by slot, order here does not matter (might rebalance prices later)
+        // Grouped by slot, order here does not matter
         public static readonly Item[] Items = new Item[]
         {
             // Weapons (what Smash does)

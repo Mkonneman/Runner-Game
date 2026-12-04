@@ -1,8 +1,4 @@
 using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 using Microsoft.Xna.Framework;
 
 namespace CollisionExercise.Collisions
@@ -12,9 +8,6 @@ namespace CollisionExercise.Collisions
         /// <summary>
         /// Detects if two bounding circles collide.
         /// </summary>
-        /// <param name="a">Circle A</param>
-        /// <param name="b">Circle B</param>
-        /// <returns>True for collision False for otherwise</returns>
         public static bool Collides(BoundingCircle a, BoundingCircle b)
         {
             return Math.Pow(a.Radius + b.Radius, 2) >=
@@ -25,9 +18,6 @@ namespace CollisionExercise.Collisions
         /// <summary>
         /// Detects if two bounding rectangles collide.
         /// </summary>
-        /// <param name="a">Rec A</param>
-        /// <param name="b">Rec B</param>
-        /// <returns>True for collision False for otherwise</returns>
         public static bool Collides(BoundingRectangle a, BoundingRectangle b)
         {
             return !(a.Right < b.Left || a.Left > b.Right ||
@@ -36,9 +26,6 @@ namespace CollisionExercise.Collisions
         /// <summary>
         /// Detects if a bounding circle collides with a bounding rectangle.
         /// </summary>
-        /// <param name="c">Circle A</param>
-        /// <param name="r">Rec R</param>
-        /// <returns>True for collision False for otherwise</returns>
         public static bool Collides(BoundingCircle c, BoundingRectangle r)
         {
             float nearestX = MathHelper.Clamp(c.Center.X, r.Left, r.Right); 

@@ -6,7 +6,7 @@ using Microsoft.Xna.Framework.Graphics;
 namespace Runner_Game
 {
     /// <summary>
-    /// Moss cave boss (placeholder shapes). Rooted on the right, head up high on its stem. Moves: a vine drops off the
+    /// Moss cave boss. Rooted on the right, head up high on its stem. Moves: a vine drops off the
     /// ceiling and grabs you (drags you toward its mouth), a low whip sweeps the floor,
     /// the hanging vines slam down, a bite if you're standing in front of it, and (2nd phase) seeds that sprout thorn bushes.
     /// After each one its head flops down, only the Sacred Pick hurts it then

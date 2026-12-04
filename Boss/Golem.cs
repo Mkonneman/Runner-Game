@@ -120,7 +120,7 @@ namespace Runner_Game
         public Action Landed;                  // he hit the floor after a jump or a pound (the arena shakes the screen)
         public Action<int> Knock;             // his swing landed, push the player this way
         public bool Mirror;                    // Mirror Helm on, his laser bounces back into him
-        public bool FistsReturn;               // Golemite Charm maxed, fists you break fly back into him
+        public bool FistsReturn;               // Mini Golem maxed, fists you break fly back into him
         private readonly List<Vector2> _returning = new();
         public Action Reflected;               // the laser hit the helm and bounced
         public Action Blown;                  // a tornado shoved you
@@ -143,7 +143,6 @@ namespace Runner_Game
         private bool Telegraphing => _state == State.Windup || (_state == State.Walls && _t < WallSlam) || (_state == State.Spikes && _t < SpikeSlam)
             || (_state == State.Tornado && !_fired) || (_state == State.Shoot && !_fired) || (_state == State.Laser && !_fired) || (_state == State.Pound && _t < SlamAt(0));
         private readonly List<(Vector2 Pos, float Age, float Spin, Color Color, float Size)> _chunks = new();
-        private Texture2D _shard;  // same rock shard the crash particles use  // rock bits kicked up by the shockwaves
         private readonly ShieldField _field = new();  // blue field + specks while he's shielded
 
         // His vein colors straight off the sprite, every golem effect uses these
@@ -156,7 +155,6 @@ namespace Runner_Game
         private float _t;
         private float _hitFlash, _bonk;  // bonk = something hit the shield
         private bool _fired;
-        private State _last;
         private bool _faceLeft = true;
         public int Hp { get; private set; } = MaxHp;
 
@@ -177,7 +175,7 @@ namespace Runner_Game
         private float _push;                    // slide from getting hit
         private float _wanderX = 600;           // spot he strolls to between moves
         private bool _strolling;
-        private const float SwipeHalfW = 28 * Scale, SwipeH = 38 * Scale;  // cone: full width at the floor, 30% of it at the top  // the swing's reach box, in front of him
+        private const float SwipeHalfW = 28 * Scale, SwipeH = 38 * Scale;  // the swing's reach, a cone in front of him: full width at the floor, 30% of it at the top
 
         // Fist projectiles (position, going left?)
         private readonly List<(Vector2 Pos, Vector2 Vel)> _fists = new();
@@ -215,7 +213,6 @@ namespace Runner_Game
             _aura = content.Load<Texture2D>("Images/Boss/golem_aura");
             _rageAura = content.Load<Texture2D>("Images/Boss/golem_rage_aura");
             _fist = content.Load<Texture2D>("Images/Boss/golem_fist_dark");
-            _shard = content.Load<Texture2D>("Images/Particles/shard");
         }
 
         private Vector2 Drawn => Feet - new Vector2(0, _hop);
@@ -226,7 +223,7 @@ namespace Runner_Game
 
         private void Go(State s)
         {
-            _last = _state; _state = s; _t = 0; _fired = false; _back = 0;
+            _state = s; _t = 0; _fired = false; _back = 0;
             _quick = Enraged || Settings.Rocky;  // Rocky: raging speed from the start
             if (s == State.Pound) _slams = Enraged ? RandomHelper.Next(2, 3) : 1;  // raging he slams 2 or 3 times
             if (s == State.Idle) _wanderX = RandomHelper.NextFloat(140, 760);  // somewhere new to stroll to

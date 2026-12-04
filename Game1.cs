@@ -23,6 +23,7 @@ public class Game1 : Game
     public static Rectangle Letterbox { get; private set; } = new Rectangle(0, 0, VirtualWidth, VirtualHeight);
 
     private KeyboardState _lastKeyboard;
+    private bool _resizing;
 
     // F3 fps readout (frames last second + the slowest frame, to catch hitches) and a backup cap a hair over the monitor's refresh
     // in case the graphics driver turns vsync off
@@ -53,10 +54,12 @@ public class Game1 : Game
         Window.AllowUserResizing = true;
         Window.ClientSizeChanged += (s, e) =>
         {
-            if (_graphics.IsFullScreen || Window.ClientBounds.Width == 0) return;
+            if (_resizing || _graphics.IsFullScreen || Window.ClientBounds.Width == 0) return;
+            _resizing = true;  // ApplyChanges fires this again from inside, without the guard F11 to a window looped till a stack overflow
             _graphics.PreferredBackBufferWidth = Window.ClientBounds.Width;
             _graphics.PreferredBackBufferHeight = Window.ClientBounds.Height;
             _graphics.ApplyChanges();
+            _resizing = false;
         };
 
         // Make the screen manager and register it so it updates and draws itself
@@ -76,69 +79,77 @@ public class Game1 : Game
         Shop.Load(0, null, null);  // starter gear, in case there is no save yet
         SaveSystem.Load();  // Gems, gear and settings from last time
         _scene = new RenderTarget2D(GraphicsDevice, VirtualWidth, VirtualHeight, false, SurfaceFormat.Color, DepthFormat.Depth24);  // depth buffer so the 3D gems sort their facets right
-        bool photo = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "--photo") > 0;  // shortcut: temp, one staged blue cave shot for the UI art
-        bool arenas = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "--arenas") > 0;  // shortcut: temp, shots every 2.5s through all 4 boss fights
-        if (arenas || photo || System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "--shots") > 0)
-        {
-            Settings.Invincible = true;
-            GameScreen[] Cave(int k) { CaveZones.Story = k; CaveZones.Checkpoint = 0; return new GameScreen[] { new GameplayScreen() }; }
-            _tour = new (string, float, System.Func<GameScreen[]>)[]
-            {
-                ("01_title", 6, () => new GameScreen[] { new TitleScreen() }),
-                ("02_map", 4, () => new GameScreen[] { new TitleScreen(), new MapScreen() }),
-                ("03_shop", 4, () => new GameScreen[] { new TitleScreen(), new ShopScreen() }),
-                ("04_gear", 4, () => new GameScreen[] { new TitleScreen(), new GearScreen() }),
-                ("05_settings", 3, () => new GameScreen[] { new TitleScreen(), new SettingsScreen() }),
-                ("05b_controls", 3, () => new GameScreen[] { new TitleScreen(), new SettingsScreen(), new KeybindsScreen() }),
-                ("06_howtoplay", 3, () => new GameScreen[] { new TitleScreen(), new HowToPlayScreen() }),
-                ("06b_howto_caves", 2.4f, () => new GameScreen[] { new TitleScreen(), new HowToPlayScreen(5) }),
-                ("06c_howto_swing", 3, () => new GameScreen[] { new TitleScreen(), new HowToPlayScreen(7) }),
-                ("07_achievements", 3, () => new GameScreen[] { new TitleScreen(), new AchievementsScreen() }),
-                ("08_cave_blue", 22, () => Cave(0)),
-                ("09_cave_ember", 22, () => Cave(1)),
-                ("10_cave_moss", 22, () => Cave(2)),
-                ("11_boss_bat", 9, () => new GameScreen[] { new ArenaScreen(0, 0) }),
-                ("12_boss_dragon", 9, () => new GameScreen[] { new ArenaScreen(0, 1) }),
-                ("13_boss_plant", 9, () => new GameScreen[] { new ArenaScreen(0, 2) }),
-                ("14_boss_golem", 12, () => new GameScreen[] { new ArenaScreen(0, CaveZones.VoidCave, atBoss: true) }),
-            };
-            if (photo) { GameplayScreen.Photo = true; _tour = new (string, float, System.Func<GameScreen[]>)[] { ("cave_blue_ui", 16, () => Cave(0)) }; }
-            if (arenas)
-            {
-                var steps = new System.Collections.Generic.List<(string, float, System.Func<GameScreen[]>)>();
-                var argv = System.Environment.GetCommandLineArgs(); int only = System.Array.IndexOf(argv, "--arenas") + 1 < argv.Length ? int.Parse(argv[System.Array.IndexOf(argv, "--arenas") + 1]) : -1;
-                for (int b = 0; b < 4; b++)
-                    if (only < 0 || b == only)
-                    for (int k = 0; k < 14; k++) { int bb = b; steps.Add(($"arena{b}_{k:00}", k == 0 ? 6 : 2.5f, k == 0 ? () => new GameScreen[] { new ArenaScreen(0, bb, bb == 3) } : null)); }
-                _tour = steps.ToArray();
-                Settings.Invincible = true;  // shortcut: temp, the test player can't die (a death blacked out the rest of the tour)
-            }
-            System.IO.Directory.CreateDirectory("shots");
-            _tourStep = 0;
-            StartTourStep();
-        }
+        if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "--smoke") > 0) StartSmoke();
     }
 
-    private readonly System.Diagnostics.Stopwatch _phase = new();  // shortcut: temp, splits a slow frame into update / draw / present
-    private double _updateMs, _drawMs;
-
-    // shortcut: temp screenshot tour (run with --shots): opens each screen by itself, saves it to shots/, then quits. Delete after the post
-    private (string Name, float Wait, System.Func<GameScreen[]> Make)[] _tour;
-    private int _tourStep = -1;
-    private float _tourT;
-    private bool _shotDue;
-    private void StartTourStep()
+    // --smoke: opens every screen, cave and boss fight by itself for a few seconds, then quits. A crash = failed
+    // Writes smoke.txt: per step the load, the worst frame after it (and when), the fps, the memory in use and how much of it the window was in the background
+    // Frame times are just our update + draw, the vsync wait and the background sleep are left out
+    private (string Name, float Wait, System.Func<GameScreen[]> Make)[] _smoke;
+    private int _step = -1, _stepFrames, _stepHidden;
+    private float _stepT, _stepWorstAt;
+    private readonly System.Diagnostics.Stopwatch _work = new();
+    private double _stepLoad, _stepWorst;
+    private void StartSmoke()
     {
-        _tourT = 0;
-        if (_tour[_tourStep].Make == null) return;  // same fight, next shot
+        SaveSystem.Off = true;  // muted, invincible test runs never get saved
+        Settings.Invincible = true;  // nothing hurts so every run lasts its whole step
+        Settings.MusicVolume = Settings.SfxVolume = Settings.UiVolume = 0;
+        _graphics.IsFullScreen = false; _graphics.PreferredBackBufferWidth = 1280; _graphics.PreferredBackBufferHeight = 720; _graphics.ApplyChanges();
+        GameScreen[] Cave(int k, bool end = false, bool endless = false) { CaveZones.Story = k; CaveZones.Checkpoint = 0; CaveZones.Endless = endless; Settings.CaveEnd = end; return new GameScreen[] { new GameplayScreen() }; }
+        GameScreen[] Over(DeathCause cause) { var run = Cave(0)[0]; return new[] { run, new GameOverScreen(run, 1234, cause) }; }
+        _smoke = new (string, float, System.Func<GameScreen[]>)[]
+        {
+            ("splash", 5, () => new GameScreen[] { new TitleScreen(), new SplashScreen() }),
+            ("title", 3, () => new GameScreen[] { new TitleScreen() }),
+            ("map", 2, () => new GameScreen[] { new TitleScreen(), new MapScreen() }),
+            ("shop", 2, () => new GameScreen[] { new TitleScreen(), new ShopScreen() }),
+            ("gear", 2, () => new GameScreen[] { new TitleScreen(), new GearScreen() }),
+            ("settings", 2, () => new GameScreen[] { new TitleScreen(), new SettingsScreen() }),
+            ("keybinds", 2, () => new GameScreen[] { new TitleScreen(), new SettingsScreen(), new KeybindsScreen() }),
+            ("howtoplay", 2, () => new GameScreen[] { new TitleScreen(), new HowToPlayScreen() }),
+            ("howtoplay_caves", 2, () => new GameScreen[] { new TitleScreen(), new HowToPlayScreen(5) }),
+            ("achievements", 2, () => new GameScreen[] { new TitleScreen(), new AchievementsScreen() }),
+            ("cave_blue", 20, () => Cave(0)),
+            ("cave_ember", 20, () => Cave(1)),
+            ("cave_moss", 20, () => Cave(2)),
+            ("endless", 15, () => Cave(0, endless: true)),
+            ("pause", 2, () => { var run = Cave(0)[0]; return new[] { run, new PauseScreen(run) }; }),
+            ("game_over", 3, () => Over(DeathCause.Rock)),
+            ("cleared", 3, () => Over(DeathCause.Door)),
+            ("cave_end_sweep", 14, () => Cave(0, end: true)),
+            ("hallway", 10, () => new GameScreen[] { new ArenaScreen(0) }),
+            ("boss_bat", 15, () => new GameScreen[] { new ArenaScreen(0, 0, atBoss: true) }),
+            ("boss_dragon", 15, () => new GameScreen[] { new ArenaScreen(0, 1, atBoss: true) }),
+            ("boss_plant", 15, () => new GameScreen[] { new ArenaScreen(0, 2, atBoss: true) }),
+            ("boss_golem", 15, () => new GameScreen[] { new ArenaScreen(0, CaveZones.VoidCave, atBoss: true) }),
+            ("credits", 6, () => new GameScreen[] { new TitleScreen(), new CreditsScreen() }),
+        };
+        System.IO.File.WriteAllText("smoke.txt", "step              load ms  worst ms  at s  fps  MB  bg%\n");
+        _step = 0;
+        StartSmokeStep();
+    }
+
+    private void StartSmokeStep()
+    {
+        _stepT = 0; _stepFrames = 0; _stepHidden = 0; _stepLoad = -1; _stepWorst = 0; _stepWorstAt = 0;
         foreach (var screen in _screenManager.GetScreens()) _screenManager.RemoveScreen(screen);
-        foreach (var screen in _tour[_tourStep].Make()) _screenManager.AddScreen(screen);
+        Settings.CaveEnd = false;
+        foreach (var screen in _smoke[_step].Make()) _screenManager.AddScreen(screen);
+    }
+
+    // Logs the step that just ended and starts the next one, or quits after the last
+    private void NextSmokeStep()
+    {
+        System.IO.File.AppendAllText("smoke.txt", $"{_smoke[_step].Name,-18}{_stepLoad * 1000,7:0}{_stepWorst * 1000,10:0}{_stepWorstAt,6:0.0}{_stepFrames / _stepT,5:0}{System.GC.GetTotalMemory(false) >> 20,4}{100 * _stepHidden / _stepFrames,5}\n");
+        if (++_step < _smoke.Length) StartSmokeStep();
+        else { System.IO.File.AppendAllText("smoke.txt", $"passed, gc0={System.GC.CollectionCount(0)} gc2={System.GC.CollectionCount(2)}\n"); Exit(); }
     }
 
     protected override void Update(GameTime gameTime)
     {
-        if (_tourStep >= 0 && !_shotDue && (_tourT += (float)gameTime.ElapsedGameTime.TotalSeconds) >= _tour[_tourStep].Wait) _shotDue = true;
-        _phase.Restart();
+        _work.Restart();
+        if (_step >= 0 && (_stepT += (float)gameTime.ElapsedGameTime.TotalSeconds) >= _smoke[_step].Wait) NextSmokeStep();
         // F11 flips between fullscreen and a 1280x720 window
         var keyboard = Keyboard.GetState();
         if (keyboard.IsKeyDown(Keys.F11) && _lastKeyboard.IsKeyUp(Keys.F11))
@@ -154,12 +165,10 @@ public class Game1 : Game
         // A long hiccup (dragging the window, alt tab) counts as 1/20s so nothing teleports through a spike
         if (gameTime.ElapsedGameTime.TotalSeconds > 0.05) gameTime.ElapsedGameTime = System.TimeSpan.FromSeconds(0.05);
         base.Update(gameTime);
-        _updateMs = _phase.Elapsed.TotalMilliseconds;
     }
 
     protected override void Draw(GameTime gameTime)
     {
-        _phase.Restart();
         // The ScreenManager draws the screens into the 854x480 image
         GraphicsDevice.SetRenderTarget(_scene);
         GraphicsDevice.Clear(Color.Black);
@@ -173,12 +182,6 @@ public class Game1 : Game
 
         // Then that image gets stretched as big as it fits in the window, keeping its shape
         GraphicsDevice.SetRenderTarget(null);
-        if (_shotDue)
-        {
-            using (var file = System.IO.File.Create($"shots/{_tour[_tourStep].Name}.png")) _scene.SaveAsPng(file, VirtualWidth, VirtualHeight);
-            _shotDue = false;
-            if (++_tourStep < _tour.Length) StartTourStep(); else Exit();
-        }
         GraphicsDevice.Clear(Color.Black);
         var window = GraphicsDevice.PresentationParameters.Bounds;
         float scale = MathHelper.Min((float)window.Width / VirtualWidth, (float)window.Height / VirtualHeight);
@@ -188,16 +191,14 @@ public class Game1 : Game
         _screenManager.SpriteBatch.Draw(_scene, Letterbox, Color.White);
         _screenManager.SpriteBatch.End();
 
-        // Screens read the viewport size during Update too, so put it back to 854x480 for them (Sneaky but it works)
+        // Screens read the viewport size during Update too, so put it back to 854x480 for them
         GraphicsDevice.Viewport = new Viewport(0, 0, VirtualWidth, VirtualHeight);
     }
 
     protected override void EndDraw()
     {
-        _drawMs = _phase.Elapsed.TotalMilliseconds;
-        _phase.Restart();
+        double work = _work.Elapsed.TotalSeconds;
         base.EndDraw();  // vsync waits in here
-        double presentMs = _phase.Elapsed.TotalMilliseconds;
         // Backup cap: only waits if the frame came in faster than the screen can show (vsync off), sleep most of it then spin the last bit
         if (_capTicks > 0)
             while (_frameClock.ElapsedTicks < _capTicks)
@@ -206,9 +207,12 @@ public class Game1 : Game
         double frame = _frameClock.Elapsed.TotalSeconds;
         _frameClock.Restart();
 
-        // shortcut: temp hitch log for the map lag, delete once found
-        if (frame > 0.04 && _screenManager.GetScreens().Length > 0)
-            System.IO.File.AppendAllText("hitches.txt", $"{System.DateTime.Now:HH:mm:ss.fff}  {frame * 1000:0}ms (update {_updateMs:0} draw {_drawMs:0} present {presentMs:0})  top={_screenManager.GetScreens()[^1].GetType().Name}  gc0={System.GC.CollectionCount(0)} gc2={System.GC.CollectionCount(2)}  active={IsActive}\n");
+        if (_step >= 0)
+        {
+            _stepFrames++; if (!IsActive) _stepHidden++;
+            if (_stepLoad < 0) _stepLoad = work;  // first frame of a step = its load
+            else if (work > _stepWorst) { _stepWorst = work; _stepWorstAt = _stepT; }
+        }
         _frames++; _second += frame; _worst = System.Math.Max(_worst, frame);
         if (_second < 1) return;
         _fps = _frames; _worstShown = _worst; _frames = 0; _second = 0; _worst = 0;

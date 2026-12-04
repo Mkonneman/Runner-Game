@@ -21,7 +21,7 @@ namespace Runner_Game
         public static Keys[] Bindings { get; private set; } = (Keys[])DefaultKeys.Clone();
 
 
-        // Controller buttons (not rebindable for now, might add that later)
+        // Controller buttons (not rebindable)
         private static readonly Buttons[][] PadButtons =
         {
             new[] { Buttons.DPadLeft, Buttons.LeftThumbstickLeft },

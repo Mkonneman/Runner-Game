@@ -2,32 +2,28 @@ using System;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
-using Microsoft.Xna.Framework.Media;
 using Runner_Game.StateManagement;
 
 namespace Runner_Game.Screens
 {
     /// <summary>
-    /// Two button question over whatever is underneath (the end door, equipping after a buy)
+    /// Two button question over whatever is underneath (equip it now? after a buy)
     /// </summary>
     public class PromptScreen : GameScreen
     {
         private readonly string _title, _line;
         private readonly string[] _labels;
-        private readonly Action _yes, _no;     // _no null = second button opens the shop and this stays up (the door)
+        private readonly Action _yes, _no;
         private readonly Action _third;        // optional small button under the two (Don't show again)
-        private readonly bool _runMusic;
         private Texture2D _pixel, _button;
-        private Song _music;
         private int _choice;
         private MouseState _lastMouse;
-        private bool Door => _no == null;  // the end door: Shop first and Gear open screens and come back here
-        private Rectangle Button(int b) => b == 2 ? (Door ? new Rectangle(350, 316, 155, 48) : new Rectangle(327, 316, 200, 36)) : new Rectangle(b == 0 ? 252 : 447, 250, 155, 48);
+        private Rectangle Button(int b) => b == 2 ? new Rectangle(327, 316, 200, 36) : new Rectangle(b == 0 ? 252 : 447, 250, 155, 48);
         private int ButtonCount => _third != null ? 3 : 2;
 
-        public PromptScreen(string title, string line, string yesLabel, string noLabel, Action yes, Action no = null, bool runMusic = false, string thirdLabel = null, Action third = null)
+        public PromptScreen(string title, string line, string yesLabel, string noLabel, Action yes, Action no, string thirdLabel = null, Action third = null)
         {
-            (_title, _line, _labels, _yes, _no, _runMusic, _third) = (title, line, new[] { yesLabel, noLabel, thirdLabel }, yes, no, runMusic, third);
+            (_title, _line, _labels, _yes, _no, _third) = (title, line, new[] { yesLabel, noLabel, thirdLabel }, yes, no, third);
             IsPopup = true;
             TransitionOnTime = TimeSpan.FromSeconds(0.3);
             TransitionOffTime = TimeSpan.FromSeconds(0.2);
@@ -38,15 +34,7 @@ namespace Runner_Game.Screens
             _pixel = new Texture2D(ScreenManager.GraphicsDevice, 1, 1);
             _pixel.SetData(new[] { Color.White });
             _button = ScreenManager.Game.Content.Load<Texture2D>("Images/Menu/button");
-            if (_runMusic) _music = ScreenManager.Game.Content.Load<Song>(GameplayScreen.CaveSong(CaveZones.StoryZone));  // the door is at the end of this cave
             _lastMouse = VirtualMouse.GetState();
-        }
-
-        public override void Update(GameTime gameTime, bool otherScreenHasFocus, bool coveredByOtherScreen)
-        {
-            base.Update(gameTime, otherScreenHasFocus, coveredByOtherScreen);
-            // Back from the shop, the shop stopped the music so start the run music again
-            if (_runMusic && !coveredByOtherScreen && !IsExiting) Music.Play(_music, 1.5f);
         }
 
         public override void HandleInput(GameTime gameTime, InputState input)
@@ -66,8 +54,7 @@ namespace Runner_Game.Screens
             if (_choice != was) Sfx.UiMove();
             if (!choose) return;
 
-            if (_choice == 0 || _no == null) Sfx.UiPick(); else Sfx.UiBack();
-            if (_choice >= 1 && Door) { ScreenManager.AddScreen(_choice == 1 ? new ShopScreen() : new GearScreen()); return; }  // stays so you come back to the question
+            if (_choice == 0) Sfx.UiPick(); else Sfx.UiBack();
             ExitScreen();
             (_choice == 0 ? _yes : _choice == 1 ? _no : _third)();
         }
@@ -84,7 +71,7 @@ namespace Runner_Game.Screens
             for (int b = 0; b < ButtonCount; b++)
             {
                 var rect = Button(b);
-                bool quiet = b == 2 && !Door;  // the third one is small and quiet (except the door's Gear)
+                bool quiet = b == 2;  // the third one is small and quiet
                 float scale = quiet ? 0.32f : 0.42f;
                 MenuButton.Draw(spriteBatch, _button, rect, MenuButton.Tint(_choice == b) * (quiet && _choice != 2 ? 0.7f : 1f) * TransitionAlpha);
                 var size = font.MeasureString(_labels[b]) * scale;

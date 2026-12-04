@@ -37,7 +37,6 @@ namespace Runner_Game.StateManagement
         /// <summary>
         /// Constructs a new ScreenManager
         /// </summary>
-        /// <param name="game">The game this ScreenManager belongs to</param>
         public ScreenManager(Game game) : base(game)
         {
             _content = new ContentManager(game.Services, "Content");
@@ -69,7 +68,7 @@ namespace Runner_Game.StateManagement
             SmallFont = _content.Load<SpriteFont>("Fonts/SmallFont");
             NumberFont = _content.Load<SpriteFont>("Fonts/LeaderFont");
 
-            // Tell each of the screens to load thier content
+            // Tell each of the screens to load their content
             foreach (var screen in _screens)
             {
                 screen.Activate();
@@ -90,7 +89,6 @@ namespace Runner_Game.StateManagement
         /// <summary>
         /// Updates all screens managed by the ScreenManager
         /// </summary>
-        /// <param name="gameTime">An object representing time in the game</param>
         public override void Update(GameTime gameTime)
         {
             // Read in the keyboard and gamepad
@@ -131,9 +129,8 @@ namespace Runner_Game.StateManagement
         }
 
         /// <summary>
-        /// Draws the appropriate screens managed by the SceneManager
+        /// Draws the appropriate screens managed by the ScreenManager
         /// </summary>
-        /// <param name="gameTime">An object representing time in the game</param>
         public override void Draw(GameTime gameTime)
         {
             foreach (var screen in _screens)
@@ -156,7 +153,6 @@ namespace Runner_Game.StateManagement
         /// <summary>
         /// Adds a screen to the ScreenManager
         /// </summary>
-        /// <param name="screen">The screen to add</param>
         public void AddScreen(GameScreen screen)
         {
             screen.ScreenManager = this;
@@ -180,7 +176,6 @@ namespace Runner_Game.StateManagement
         /// <summary>
         /// Exposes an array holding all the screens managed by the ScreenManager
         /// </summary>
-        /// <returns>An array containing references to all current screens</returns>
         public GameScreen[] GetScreens()
         {
             return _screens.ToArray();

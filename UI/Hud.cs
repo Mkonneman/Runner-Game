@@ -228,8 +228,6 @@ namespace Runner_Game
         /// <summary>
         /// Round dot with a black outline (the shop's "equipped" marker)
         /// </summary>
-        // Button icon for a controller button name like "RT" (old name, everything calls Key now)
-        public static void PadHint(SpriteBatch spriteBatch, SpriteFont font, string label, Vector2 center, float alpha) => Key(spriteBatch, font, label, center, alpha);
 
 
         public static void Dot(SpriteBatch spriteBatch, Vector2 center, float size, Color color)

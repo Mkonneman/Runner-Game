@@ -18,8 +18,9 @@ namespace Runner_Game.Screens
             ("Music", new[] { ("Gian Hill", "Court Death, Plunder") }),
             ("Art", new[]
             {
-                ("Maxwell Konneman", "Logo, button icons, arenas, map and boss art"),
+                ("Maxwell Konneman", "Logo, button icons, map and boss art"),
                 ("Drasnus", "Platformer Hero Pack"),
+                ("Kronovi", "Mecha-stone Golem"),
                 ("Elthen's Pixel Art Shop", "Bat Sprite Pack"),
                 ("NedoKontent", "UI: Wooden Controls"),
                 ("artistworld", "AW VFX Mega Pack"),
@@ -30,7 +31,6 @@ namespace Runner_Game.Screens
             {
                 ("mOsh", "Ultimate 8BIT SFX Library Vol 1"),
                 ("Diablo Luna", "16bits Monster Growls Pack"),
-                ("Maxwell Konneman", "Wall warning"),
             }),
             ("Fonts", new[]
             {
@@ -39,6 +39,7 @@ namespace Runner_Game.Screens
                 ("Stefie Justprince", "Pixelify Sans"),
                 ("Jayvee Enaguas", "Pixel Operator"),
                 ("Daniel Linssen", "m5x7"),
+                ("Zacchary Dempsey-Plante", "Pixellari"),
             }),
         };
 

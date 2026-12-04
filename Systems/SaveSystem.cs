@@ -36,7 +36,7 @@ namespace Runner_Game
         public int[] Reached { get; set; }        // furthest checkpoint reached per cave
         public bool[] Beaten { get; set; }        // bosses beaten
         public string[] Achievements { get; set; }
-        public Dictionary<string, int> Stats { get; set; }       // furthest cave reached (0 blue, 1 orange, 2 green)
+        public Dictionary<string, int> Stats { get; set; }       // lifetime stats for the trophies (runs, meters, gems...)
     }
 
     /// <summary>
@@ -45,12 +45,14 @@ namespace Runner_Game
     public static class SaveSystem
     {
         private static readonly string SavePath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "RockRush", "save.json");
+        public static bool Off;  // the smoke test runs with this on so it never touches your real save
 
         /// <summary>
         /// Writes the current gems, upgrades and settings to the save file
         /// </summary>
         public static void Save()
         {
+            if (Off) return;
             var data = new SaveData
             {
                 Gems = Shop.RealGems,

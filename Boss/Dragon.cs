@@ -27,7 +27,7 @@ namespace Runner_Game
 
         // Pipes: 0-2 floor, 3 left wall, 4 right wall, 5-6 ceiling
         public static readonly float[] Pipes = { 190, 427, 664 };
-        private const float PipeW = 60, PipeH = 90, WallLen = 77, CeilLen = 70;  // mouths sit on the middle of the holes in the pipe art
+        private const float PipeH = 90, WallLen = 77, CeilLen = 70;  // mouths sit on the middle of the holes in the pipe art
         private const int FloorCut = 11, WallCut = 73, CeilCut = 86;              // the art's front part (drawn over him) stops at the mouth's lip
         public Texture2D PipeArt;  // floor, wall and ceiling pipe, plain on top, red hot under (the arena sets it)
         private static readonly Rectangle[] PipeSrc = { new(0, 0, 93, 101), new(95, 0, 87, 71), new(184, 0, 88, 101), new(0, 103, 93, 101), new(95, 103, 87, 72), new(184, 103, 88, 103) };
@@ -112,7 +112,7 @@ namespace Runner_Game
                     break;
                 case State.Attack:
                     if (_move != Move.Snake) Pos = Peek(_pipe);
-                    if (Attack(dt, chest))
+                    if (Attack(dt))
                     {
                         if (++_combo >= Combo && CanTire(_pipe)) { _combo = 0; Go(State.Tired); }
                         else Go(State.Sink);
@@ -220,7 +220,7 @@ namespace Runner_Game
         }
 
         // Runs the move, true when it's done
-        private bool Attack(float dt, Vector2 chest)
+        private bool Attack(float dt)
         {
             var snout = Pos + _face * 34;
             switch (_move)

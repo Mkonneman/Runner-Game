@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using CollisionExercise.Collisions;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
@@ -27,7 +26,7 @@ namespace Runner_Game
     }
 
     /// <summary>
-    /// Cave boss drawn with boxes and circles for now (art comes later). Health, getting hit, raging at half and
+    /// The three cave bosses (bat, dragon, plant). Health, getting hit, raging at half and
     /// crumbling are shared here, each boss does its own moves in Think and draws itself in DrawBoss
     /// </summary>
     public abstract class ShapeBoss : IBoss
@@ -138,7 +137,7 @@ namespace Runner_Game
         // Little picture of him for the end of the health bar, false = none (the arena draws a dot)
         public virtual bool DrawIcon(SpriteBatch sb, Vector2 at, float alpha) => false;
 
-        // ---- placeholder shapes
+        // ---- drawing helpers (flash tint, boxes, circles, spikes, lines)
         protected Color Flash(Color c) => HitFlash > 0 ? new Color(255, 150, 150) : Bonk > 0 ? Color.White : Enraged ? Color.Lerp(c, Color.Red, 0.25f + 0.1f * MathF.Sin(Life * 8)) : c;
         protected void Box(SpriteBatch sb, float x, float y, float w, float h, Color c) => sb.Draw(Pixel, new Rectangle((int)x, (int)y, (int)MathF.Max(1, w), (int)MathF.Max(1, h)), c);
         protected void Circle(SpriteBatch sb, Vector2 center, float r, Color c)
