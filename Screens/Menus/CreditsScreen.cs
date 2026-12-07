@@ -21,6 +21,8 @@ namespace Runner_Game.Screens
                 ("Maxwell Konneman", "Logo, button icons, map and boss art"),
                 ("Drasnus", "Platformer Hero Pack"),
                 ("Kronovi", "Mecha-stone Golem"),
+                ("PixelFantasy", "Pixel Fantasy Caves"),
+                ("Raou", "Dungeon Sidescroller tileset"),
                 ("Elthen's Pixel Art Shop", "Bat Sprite Pack"),
                 ("NedoKontent", "UI: Wooden Controls"),
                 ("artistworld", "AW VFX Mega Pack"),

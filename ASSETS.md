@@ -76,6 +76,8 @@ Gameplay (Content/Images/Gameplay)
 
 Arena and Bosses (Content/Images/Arena, Content/Images/Boss)
 - cave_wall_grey.png, cave_pillars_grey.png, floor_tiles_grey.png (Arena) – The cave layers and floor greyed out for the golem's hallway (tinted void purple in game)
+- floor_bat.png (Arena) – Bat arena floor, cut from "Pixel Fantasy Caves 1.0" by PixelFantasy (mainlev_build.png ground tops, corners and rock fill), laid into the 14 cell floor strip and doubled with Python/Pillow (license / link: please fill in)
+- floor_dragon.png (Arena) – Dragon arena floor, cut from the "Dungeon Sidescroller" tileset by Raou (Tilesetv3.png brown dirt top and corners), laid into the 14 cell floor strip and doubled with Python/Pillow (license / link: please fill in)
 - golem.png (Boss) – "Mecha-stone Golem" sprite sheet by Kronovi (source link: please fill in)
 - golem_dark.png, golem_rage_dark.png, golem_fist_dark.png (Boss) – The golem, rage and fist sheets with the stone recolored near black (veins kept) with Python/Pillow, the rage ones hue shifted purple
 - golem_aura.png, golem_rage_aura.png (Boss) – Outline + soft glow masks made from the golem sheets with Python/Pillow, tinted his vein color in game

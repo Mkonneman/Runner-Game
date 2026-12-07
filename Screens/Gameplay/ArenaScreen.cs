@@ -65,7 +65,7 @@ namespace Runner_Game.Screens
         // The passage is cut down to a band in the middle of the screen, floor about in the middle
         private const float BandTop = 60f, BandBottom = 420f;
         private const float FloorY = 300f;              // top of the floor tiles on flat ground
-        private const float Ground = 323f;              // his feet on flat ground (same 23px under the tile top as the caves)
+        private float Ground => _cave <= 1 ? FloorY + 7 : 323f;  // his feet on flat ground: on the rim for the bat and dragon tiles, 23px under the tile top everywhere else (like the caves)
         private const float Half = 58f;                 // half of him, dips go this deep and humps this high
         private const float Ramp = 70f;                 // how long the smooth slope in/out of a dip or hump is
         private readonly List<(float X, float Width, float Depth)> _bumps = new();  // + = dip, - = hump (world x)
@@ -200,11 +200,11 @@ namespace Runner_Game.Screens
                 if (shape is Dragon dragon) { dragon.PipeArt = _content.Load<Texture2D>("Images/Boss/dragon_pipes"); dragon.Bones = _content.Load<Texture2D>("Images/Boss/dragon_bone"); dragon.Glow = _content.Load<Texture2D>("Images/Particles/particle"); }
                 if (shape is Bat bat) bat.Art = _content.Load<Texture2D>("Images/Boss/bat_sprite");
                 if (shape is Plant plant) { plant.Thorns = _content.Load<Texture2D>("Images/Boss/plant_thorns"); plant.Vines = _content.Load<Texture2D>("Images/Gameplay/vines"); plant.Head = _content.Load<Texture2D>("Images/Boss/plant_head"); }
-                // Fights in its own cave's colors: the same recolored wall, pillars and floor the cave just used
+                // Fights in its own cave's colors: the same recolored wall and pillars the cave just used
                 var shared = ScreenManager.Game.Content;  // the caves' copies, already recolored and cached
                 _wall = CaveZones.Recolor(shared.Load<Texture2D>("Images/Cave/cave_wall"))[_cave];
                 _pillars = CaveZones.Recolor(shared.Load<Texture2D>("Images/Cave/cave_pillars"))[_cave];
-                _floor.Tileset = shared.Load<Texture2D>("Images/Cave/floor_" + new[] { "ice", "lava", "moss" }[_cave]);
+                _floor.Tileset = _cave == 2 ? shared.Load<Texture2D>("Images/Cave/floor_moss") : _content.Load<Texture2D>("Images/Arena/floor_" + (_cave == 0 ? "bat" : "dragon"));  // bat and dragon get their own side-view tiles
             }
             _abilityCooldown = _ability switch { ItemId.PatchUp => 25f, ItemId.BubbleShield => Shop.BubbleCooldown, ItemId.TimeSlow => 20f, ItemId.RocketLauncher => MathF.Abs(Shop.Value(ItemId.RocketLauncher)), _ => 1f };
             _abilityStored = _abilityMax = Shop.AbilityCharges(_ability);
