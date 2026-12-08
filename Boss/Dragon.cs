@@ -15,7 +15,7 @@ namespace Runner_Game
     /// </summary>
     public class Dragon : ShapeBoss
     {
-        protected override int MaxHp => 22;
+        protected override int MaxHp => 26;
         public override Color Color => new(255, 120, 50);
         private enum State { Hide, Warn, Rise, Attack, Tired, Sink }
         private enum Move { Spit, Side, Pour, Snake }

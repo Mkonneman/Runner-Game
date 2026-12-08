@@ -22,6 +22,7 @@ namespace Runner_Game
                 _sounds[name] = content.Load<SoundEffect>("Audio/Sfx/Boss/" + name);
             foreach (var name in new[] { "dbread_slam", "dbread_boom" })  // studio logo before the title
                 _sounds[name] = content.Load<SoundEffect>("Audio/Sfx/Splash/" + name);
+            _sounds["win_chime"] = content.Load<SoundEffect>("Audio/Sfx/win_chime");  // boss down
         }
 
         // Rumble that goes with each sound (low motor, high motor, seconds), so a sound and its buzz always match up

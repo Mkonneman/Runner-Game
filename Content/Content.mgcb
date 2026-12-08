@@ -813,6 +813,13 @@
 /processorParam:Version=3.8.5.1
 /build:Audio/Sfx/bubble.wav
 
+#begin Audio/Sfx/win_chime.wav
+/importer:WavImporter
+/processor:SoundEffectProcessor
+/processorParam:Quality=Best
+/processorParam:Version=3.8.5.1
+/build:Audio/Sfx/win_chime.wav
+
 #begin Audio/Sfx/revive.wav
 /importer:WavImporter
 /processor:SoundEffectProcessor

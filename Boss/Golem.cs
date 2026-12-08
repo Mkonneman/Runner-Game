@@ -20,10 +20,10 @@ namespace Runner_Game
         private const int RowIdle = 0, RowGlow = 1, RowShoot = 2, RowArmor = 3, RowPunch = 4, RowLaser = 5, RowWalk = 6, RowDie = 7;
         private const int Cell = 100;
         public const float Scale = 3.5f;
-        public const int MaxHp = 46, RageHp = 21;  // two bars: 25 for the first phase, 21 once he rages
+        public const int MaxHp = 52, RageHp = 24;  // two bars: 28 for the first phase, 24 once he rages
         private const float RoarTime = 2.4f;
         private static readonly float[] RoarStomps = { 0.35f, 1.05f, 1.75f };
-        private static readonly int[] ShieldHp = { 38, 29, 10 };  // bunkers up twice in the first phase, once in the second
+        private static readonly int[] ShieldHp = { 43, 33, 11 };  // bunkers up twice in the first phase, once in the second
 
         // Each phase has its own full bar, and it fills back up while he roars
         public float BarFill => _state == State.Roar ? MathHelper.Clamp((_t - 0.3f) / 1.5f, 0, 1)

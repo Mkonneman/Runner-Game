@@ -28,7 +28,7 @@ namespace Runner_Game
         private int _dives;                    // raging it swoops twice in a row
         private bool _started;                 // the trick's first frame already ran
 
-        // Ice spike pits in the floor (screen x, width), land in one and it hurts and pops you out
+        // Ice spike pits in the floor (screen x, width), step in one and you fall like the caves' gaps
         public static readonly (float X, float W)[] Pits = { (0, 96), (768, 96) };  // 3 floor tiles each, flush with the walls (no floor past them), on the tile grid, the gust blows you toward them
         public static bool InPit(float x) => Array.Exists(Pits, p => x >= p.X && x < p.X + p.W);
         // Floor tile for this spot: 11 the gap, 9 / 10 the rounded edge just before / after it, null = plain floor
@@ -200,9 +200,9 @@ namespace Runner_Game
                 if (runner.IsOnGround && InStrip(px, a, b)) Hit(hurt, "ground", (a + b) / 2);
             }
 
-            // Spike pits: feet on the floor over one hurts and knocks you back out toward the room
+            // Pits: feet on the floor over one and you drop in (the arena does the fall)
             foreach (var (x, w) in Pits)
-                if (runner.IsOnGround && px > x + 6 && px < x + w - 6) { Hit(hurt, "pit", x < 427 ? 0 : 854); runner.Bounce(0.75f); }
+                if (runner.IsOnGround && px > x + 6 && px < x + w - 6) Hit(hurt, "pit", x < 427 ? 0 : 854);
         }
 
         // The swoop from here: start, lowest point (where you are), where it pulls out

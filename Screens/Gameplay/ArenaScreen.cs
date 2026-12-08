@@ -43,7 +43,6 @@ namespace Runner_Game.Screens
         private bool Flat => _cave < CaveZones.VoidCave;
         private const float BossStop = HallLength - 900;  // golem checkpoint, the open stretch right before the arena pulls you in
         private bool _stopReached;
-        private bool _pickHint;  // told him the plant needs the pick
         private Color BossColor => _boss is ShapeBoss shape ? shape.Color : Golem.Vein;
         private SoundEffect _laserSound, _thudSound;
         private bool _gotHit;               // for the flawless golem achievement
@@ -102,6 +101,7 @@ namespace Runner_Game.Screens
         private readonly List<(float X, int Dir)> _quakes = new();  // Quake Hammer shockwaves along the arena floor
         private float _maxHealth = 1f;
         private bool _revived;
+        private bool _falling;  // dropped in one of the bat's pits
         private float _ringAlpha;
         private bool _bannerShown;  // Golem's Lair drops in once, at the start of the hallway
         private bool _f3Held;
@@ -334,7 +334,7 @@ namespace Runner_Game.Screens
             if (!_bannerShown) { _bannerShown = true; ShowAreaName(); }
 
             // Floor follows the dips and humps, on the ground he sticks to it so slopes are smooth instead of little falls
-            _runner.MinX = _leaving ? -200 : _boss is Bat ? 24 : 60; _runner.MaxX = _boss is Bat ? 830 : 794;  // the bat's pits run right up to the walls
+            _runner.MinX = _leaving ? -200 : _boss is Bat ? 24 : 60; _runner.MaxX = _boss is Bat ? 830 : _boss is Plant ? Plant.Front : 794;  // the bat's pits run right up to the walls, the plant's base walls you off
             _runner.GroundY = Ground + Stepped(_runner.Position.X + _scroll);
             _runner.Scale = MathHelper.Lerp(4f, 3f, Opening(_runner.Position.X + _scroll));  // smaller in the big room
             if (_runner.IsOnGround) _runner.Position = new Vector2(_runner.Position.X, _runner.GroundY);
@@ -404,11 +404,8 @@ namespace Runner_Game.Screens
                 }
 
                 // The golem, hammers do 1, the Quake Hammer does 2, armor just clinks
-                if (_boss is ShapeBoss picky) picky.Pick = _weapon == ItemId.Pickaxe;  // the plant only feels the Sacred Pick
                 int golemHit = _boss.Smash(point, _swipeReach, _weapon == ItemId.QuakeHammer ? 2 : 1, FistBroken, (p, pad) => area.Hits(p, pad));
-                if (_boss is ShapeBoss picked) picked.Pick = false;
                 GolemHit(golemHit);
-                if (golemHit == 0 && _boss is Plant && _weapon != ItemId.Pickaxe && !_pickHint) { _pickHint = true; Banner.Show("Only the Sacred Pick can hurt it!", new Color(110, 210, 90), Color.Black); }
                 if (_weapon == ItemId.Hammer && Shop.Momentum > 0)  // Momentum, same as the caves (hitting him or anything he threw counts)
                 {
                     if (Shop.Trait(ItemId.Hammer) && golemHit != 1 && _score == scoreBefore) RunStats.Hurt();
@@ -430,6 +427,7 @@ namespace Runner_Game.Screens
             }
             _runner.Update(gameTime);
             Iris.Center = new Vector2(_runner.Bounds.X + _runner.Bounds.Width / 2, _runner.Bounds.Y + _runner.Bounds.Height / 2);  // circle opens on him
+            if (_falling) { if (_runner.Position.Y > ScreenManager.GraphicsDevice.Viewport.Height + 150) End(DeathCause.Hole); return; }  // everything holds while he drops off screen, like the caves
             if (Fighting) UpdateAbility(dt);
             float bossDt = _slowLeft > 0 ? dt * Shop.SlowFactor : dt;  // time slow drags the golem down
             if (InArena) _boss.Update(bossDt, _runner, kind => HurtPlayer(BossColor, kind), FistBroken, () => _rollSound.PlaySfx(0.8f, -0.6f, 0f), () => _laserSound.PlaySfx(0.7f, -0.2f, 0f));
@@ -440,7 +438,7 @@ namespace Runner_Game.Screens
                 int side = _runner.Position.X < _boss.Body.Center.X ? -1 : 1;
                 var body = _boss.Body;
                 bool low = body.Center.Y + body.Radius > Ground + ArenaDrop - 90;  // only what it can reach from the floor (the bat up by the ceiling took hits before)
-                Vector2? boss = InArena && Fighting && !_boss.Hidden && low && _boss is not Plant ? new Vector2(body.Center.X + side * body.Radius * 0.7f, 0) : null;  // only the Sacred Pick hurts the plant, no bonking it
+                Vector2? boss = InArena && Fighting && !_boss.Hidden && low ? new Vector2(body.Center.X + side * body.Radius * 0.7f, 0) : null;
                 if (_pet.Update(dt, new Vector2(_runner.Position.X - _runner.Facing * 30, 0), boss, x => Ground + Stepped(_scroll + x)))
                     GolemHit(_boss.Smash(_boss.Body.Center, _boss.Body.Radius, MiniGolem.Damage, FistBroken));
             }
@@ -509,7 +507,7 @@ namespace Runner_Game.Screens
             if (InArena && !Flat) Achievements.Unlock("arena");
             if (_boss.Dying)
             {
-                if (_winT == 0) { HitStop.Freeze(0.3f); Shake(7f, 0.6f); Kick(_boss.Body.Center, 1.5f); Rumble.Death(); }
+                if (_winT == 0) { HitStop.Freeze(0.3f); Shake(7f, 0.6f); Kick(_boss.Body.Center, 1.5f); Rumble.Death(); Music.Cut(); Sfx.Play("win_chime", 0.8f, 0f); }  // music cuts out, win chime
                 _winT += dt;
                 if (_winT < 2.4f)
                 {
@@ -588,7 +586,7 @@ namespace Runner_Game.Screens
 
         private void HurtPlayer(Color tint, string kind = "hit")
         {
-            if (kind == "pit" && !_done && !Settings.Invincible) { Sfx.Play("hurt", 0.7f); _crashSound.PlaySfx(0.8f, 0f, 0f); _health = 0; End(DeathCause.Spike); return; }  // the bat's spike pits kill outright
+            if (kind == "pit" && !_done && !Settings.Invincible) { _runner.Fall(); _falling = true; return; }  // the bat's pits: down he goes, same as a gap in the caves
             if (_hurtTime > 0 || _done || Settings.Invincible) return;
             if (kind == "ground" && Shop.IsEquipped(ItemId.HoverBoots)) return;  // floats over the shockwaves
             Sfx.Play("hurt", 0.7f);

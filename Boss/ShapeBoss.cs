@@ -44,8 +44,6 @@ namespace Runner_Game
         public Action<float> Knock;                              // shoves you away from this x if the hit landed (same shove as the golem's)
         public SpriteFx Fx;                                      // the arena's effects (cave pit ice, rock spikes)
         public Texture2D Icicle;                                 // the caves' icicle art (the bat's ceiling)
-        public bool Pick;                                        // this swing is the Sacred Pick (set by the arena)
-        protected virtual bool NeedsPick => false;               // only the pick hurts him
         protected virtual float DamageScale => 1f;               // how much of a hit counts right now (the bat up high only takes half)
         private float _chip;                                      // leftover bits of part hits, they add up into whole ones
         protected float T, HitFlash, Bonk, Life, RageT, DieT = -1;
@@ -77,7 +75,7 @@ namespace Runner_Game
             Sweep(point, reach, fistBroken, inSwing);
             bool reached = inSwing?.Invoke(Pos, Radius) ?? Vector2.Distance(Pos, point) < reach + Radius;
             if (!Awake || Dying || Hidden || !reached) return -1;
-            if (Immune || Roaring || NeedsPick && !Pick) { Bonk = 0.25f; Sfx.Play("shield_bonk"); return 0; }
+            if (Immune || Roaring) { Bonk = 0.25f; Sfx.Play("shield_bonk"); return 0; }
             float dealt = damage * DamageScale + _chip;
             _chip = dealt - (int)dealt;
             Hp = Math.Max(Hp > PhaseHp ? PhaseHp : 0, Hp - (int)dealt);

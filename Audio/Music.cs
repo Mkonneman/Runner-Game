@@ -36,6 +36,9 @@ namespace Runner_Game
             if (MediaPlayer.State == MediaState.Playing) _stopping = true;
         }
 
+        // Stops dead, no fade (the boss kill chime)
+        public static void Cut() { _next = null; _stopping = false; _level = 0; MediaPlayer.Stop(); }
+
         private static void Start(Song song, float fadeIn)
         {
             _next = null; _stopping = false; _fadeIn = fadeIn; _level = 0;

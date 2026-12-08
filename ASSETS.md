@@ -15,6 +15,7 @@ Sound Effects (Content/Audio/Sfx)
 - swing.wav – Procedurally generated hammer whoosh, created with Claude (Anthropic) using Python/NumPy
 - buy.wav – Shop purchase chime, procedurally generated with Claude (Anthropic) using Python/NumPy
 - laser_charge.wav – Laser warning whine, procedurally generated with Claude (Anthropic) using Python/NumPy
+- win_chime.wav – Boss kill bell chime, procedurally generated with Claude (Anthropic) using Python/NumPy
 - Golem/golem_step.wav, golem_crumble.wav, golem_grind.wav, golem_rise.wav – Stone Golem footsteps, death crumble, punch wind up and wall summon, procedurally generated 8-bit style with Claude (Anthropic) using Python/NumPy
 - Pack/*.wav (gem, diamond, golem_hit, shield_bonk, slam, rocket, rocket_boom, beam, achievement, menu_move) – "50 Sound FX Effect" pack (source: please fill in)
 - Pack/jump.wav, double_jump.wav, hurt.wav, heal.wav, menu_pick.wav, golem_die.wav – "Ultimate 8BIT SFX Library Vol 1" by mOsh (https://ef9.itch.io/ultimate-8bit-sfx-library-vol-1), CC0 (8bit-jump2, jump5, damage1, powerup1, blip1, explode5), volume matched to the sounds they replaced with Python/NumPy

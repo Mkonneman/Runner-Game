@@ -201,7 +201,7 @@ namespace Runner_Game
             float oldX = position.X;
             position.X = MathHelper.Clamp(position.X + speed * dt, MinX, MaxX);
             position.X = MathHelper.Clamp(position.X + knock * dt, MinX, MaxX);
-            knock *= MathF.Pow(0.02f, dt);  // slides to a stop in about half a second
+            knock = MathF.Abs(knock) < 5 ? 0 : knock * MathF.Pow(0.02f, dt);  // slides to a stop in about half a second (snaps to 0 at the end, a leftover crumb kept the run frames going while he stood still)
             moving = position.X != oldX;
 
             // Double jump, checked first so the ground jump below doesn't count as the second one

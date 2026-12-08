@@ -31,6 +31,7 @@ namespace Runner_Game.Screens
         private int BackRow => Names.Length + 1;
         private int _selected;
         private bool _waiting;   // true while it's waiting for you to press the new key
+        private string _note;    // why the key you just pressed didn't take
 
         public KeybindsScreen()
         {
@@ -61,11 +62,12 @@ namespace Runner_Game.Screens
             if (_waiting)
             {
                 var pressed = input.CurrentKeyboardState.GetPressedKeys().FirstOrDefault(k => input.LastKeyboardState.IsKeyUp(k));
-                if (input.IsNewKeyPress(Keys.Escape) || click) _waiting = false;
-                else if (pressed != Keys.None && pressed != Keys.F11)
+                if (input.IsNewKeyPress(Keys.Escape) || click) { _waiting = false; _note = null; }
+                else if (pressed != Keys.None && Controls.Reserved(pressed) is string use) { _note = $"{Controls.KeyName(pressed)} is for {use}, pick another key"; Sfx.UiBack(); }  // keeps waiting
+                else if (pressed != Keys.None)
                 {
                     Controls.Bind((PlayerAction)_selected, pressed);
-                    _waiting = false;
+                    _waiting = false; _note = null;
                     Sfx.UiPick();
                 }
                 return;
@@ -74,10 +76,10 @@ namespace Runner_Game.Screens
             // Defaults and Back sit side by side, so Left/Right hops between them and Up goes back to the list
             int was = _selected;
             bool bottom = _selected >= DefaultsRow;
-            if (input.IsNewKeyPress(Keys.Up)) _selected = bottom ? Names.Length - 1 : Math.Max(_selected - 1, 0);
-            else if (input.IsNewKeyPress(Keys.Down) && !bottom) _selected++;
-            if (bottom && input.IsNewKeyPress(Keys.Left)) _selected = DefaultsRow;
-            if (bottom && input.IsNewKeyPress(Keys.Right)) _selected = BackRow;
+            if (input.IsNewKeyPress(Keys.Up) || input.IsNewKeyPress(Keys.W)) _selected = bottom ? Names.Length - 1 : Math.Max(_selected - 1, 0);
+            else if ((input.IsNewKeyPress(Keys.Down) || input.IsNewKeyPress(Keys.S)) && !bottom) _selected++;
+            if (bottom && (input.IsNewKeyPress(Keys.Left) || input.IsNewKeyPress(Keys.A))) _selected = DefaultsRow;
+            if (bottom && (input.IsNewKeyPress(Keys.Right) || input.IsNewKeyPress(Keys.D))) _selected = BackRow;
             bool choose = input.IsNewKeyPress(Keys.Enter);
             bool back = input.IsNewKeyPress(Keys.Escape) || input.IsNewButtonPress(Buttons.Back);
 
@@ -145,8 +147,8 @@ namespace Runner_Game.Screens
                     if (k < icons.Length - 1) { DrawText("/", new Vector2(x + gap / 2 - 3, row.Y + 9), Color.Gray, 0.4f, _font); x += gap; }
                 }
             }
-            string hint = _waiting ? "Press the new key, Esc cancels" : "Enter or click a row to change its key";
-            DrawText(hint, new Vector2(427 - _font.MeasureString(hint).X * 0.17f, 338), Color.Gray, 0.34f, _font);
+            string hint = !_waiting ? "Enter or click a row to change its key" : _note ?? (Controls.UsingPad ? "Press the new key, B cancels" : "Press the new key, Esc cancels");
+            DrawText(hint, new Vector2(427 - _font.MeasureString(hint).X * 0.17f, 338), _waiting && _note != null ? Color.Orange : Color.Gray, 0.34f, _font);
 
             DrawButton(DefaultsButton, "Defaults", _selected == DefaultsRow);
             DrawButton(BackButton, "Back", _selected == BackRow);

@@ -34,7 +34,7 @@ namespace Runner_Game.Screens
             ("Vine Swing", "Some pits are too wide to jump", new[] { "Jump toward the vine and", "press {Jump} again near", "the end to grab it", "", "He lets go on the far side,", "or press {Jump} to jump off early" }),
             ("The Hallway", "No weapons in the hallway", new[] { "Boulders roll down the", "narrow stone hallway", "", "Hold {Smash} to crouch", "in the dips and let", "them roll over you" }),
             ("The Bosses", "Every cave ends in one", new[] { "[Bat], [Dragon], [Plant]", "and the [Stone Golem]", "", "They all [attack] you, watch", "for their [red warnings]", "", "Each one has [two phases]" }),
-            ("Weak Spots", "Hit them when the arrows show", new[] { "Hits only really count when", "the [blue arrows] are on them", "", "Dodge until they [tire out],", "then {Smash} away", "", "The Plant only feels", "the [Sacred Pick]" }),
+            ("Weak Spots", "Hit them when the arrows show", new[] { "Hits only really count when", "the [blue arrows] are on them", "", "Dodge until they [tire out],", "then {Smash} away" }),
             ("Second Phase", "Two health bars", new[] { "Empty the first bar and", "it [roars], healing to full", "", "Then it gets [faster]", "and throws [new attacks]", "at you" }),
             ("Stone Golem", "The boss of the Void", new[] { "{Smash} him, but don't", "run into him", "", "Break his [fists] and the", "[walls] he summons, jump", "his [eye laser]", "", "Curled up or glowing [blue]", "means hits bounce off" }),
             ("The Shop", "Spend your gems", new[] { "Every [10 points] = [1 gem]", "", "Buy and upgrade weapons,", "abilities, augments, health", "", "Upgrades climb the rarity", "colors, [red] is legendary" }),

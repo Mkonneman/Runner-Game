@@ -307,6 +307,7 @@ namespace Runner_Game.Screens
         private readonly bool _newBest;
         private readonly int _gems;
         private float _age, _tickWait;
+        private bool _testPick;  // testing a section: Settings pops up once with Start at open
         private const float InputLock = 2f, PopTime = 0.4f, PopStagger = 0.12f;  // buttons stay away (and input is ignored) so mashing doesn't skip it
         private static readonly int[] PopOrder = { 0, 2, 1, 3 };  // Play Again, Main Menu, then the corners
         private float Pop(int i) => MathHelper.Clamp((_age - InputLock - Array.IndexOf(PopOrder, i) * PopStagger) / PopTime, 0, 1);
@@ -402,6 +403,7 @@ namespace Runner_Game.Screens
                 if (_age < at && _age + dt >= at) Sfx.Play("menu_move", 0.4f, 0.1f * k);
             }
             _age += dt;
+            if (!_testPick && Settings.TestStart != 0 && !CaveZones.Endless && _age >= InputLock + PopTime) { _testPick = true; ScreenManager.AddScreen(new SettingsScreen(openStart: true)); }  // pick the next section right here, then Play Again runs it
             int target = (int)(_gems * MathHelper.Clamp((_age - 0.5f) / 1.2f, 0, 1));
             if (target > _gemsShown && (_tickWait -= dt) <= 0)
             {

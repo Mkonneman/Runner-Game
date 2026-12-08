@@ -35,7 +35,7 @@ namespace Runner_Game.Screens
             _lastMouse = VirtualMouse.GetState();
             Rumble.Stop();
             // Swap to Dust Groove while paused, remember where the run song was
-            _runSong = MediaPlayer.Queue.ActiveSong;
+            _runSong = MediaPlayer.State == MediaState.Playing ? MediaPlayer.Queue.ActiveSong : null;  // null if it was cut (boss down), so resuming stays quiet
             Music.Play(ScreenManager.Game.Content.Load<Song>("Audio/Music/dust_groove"), 3.5f);
         }
 

@@ -9,15 +9,16 @@ namespace Runner_Game
     /// Moss cave boss. Rooted on the right, head up high on its stem. Moves: a vine drops off the
     /// ceiling and grabs you (drags you toward its mouth), a low whip sweeps the floor,
     /// the hanging vines slam down, a bite if you're standing in front of it, and (2nd phase) seeds that sprout thorn bushes.
-    /// After each one its head flops down, only the Sacred Pick hurts it then
+    /// After each one its head flops down, that's when it can be hit
     /// </summary>
     public class Plant : ShapeBoss
     {
-        protected override int MaxHp => 28;
+        protected override int MaxHp => 27;
         public override Color Color => new(110, 210, 90);
         private enum State { Pick, Grab, Whip, Bite, Tired, Rise, Seeds, Drop }
         private State _state = State.Pick;
         private const float RootX = 700, HighY = 210, LowY = 395;
+        public const float Front = RootX - 60;  // front of its vine base, you can't walk past it (behind it nothing reached you)
         private static readonly Vector2 Up = new(RootX - 30, HighY), Rear = new(RootX + 10, 290), Down = new(RootX - 110, LowY);
         private static readonly float[] Hanging = { 120, 240, 360, 480 };  // vines hanging off the ceiling (arena decor)
         private int _last = -1;
@@ -54,7 +55,6 @@ namespace Runner_Game
 
         public override bool Immune => _state != State.Tired;  // shielded unless its head is down
         public override bool Open => _state == State.Tired;
-        protected override bool NeedsPick => true;
 
         public Plant() { Pos = Up; Radius = 38; }
 
@@ -223,10 +223,15 @@ namespace Runner_Game
             if (_vine is 1 or 2) _vine = 3;
         }
 
-        // A swing through the grab vine cuts it
+        // A swing through the grab vine cuts it, seeds and thorn bushes it hits break
         public override void Sweep(Vector2 point, float reach, Action<Vector2> fistBroken, Func<Vector2, float, bool> inSwing = null)
         {
-            if (_state == State.Grab && _vine is 1 or 2 && (inSwing?.Invoke(_vineTip, 10) ?? Vector2.Distance(_vineTip, point) < reach + 10)) { fistBroken(_vineTip); CutVine(); }
+            bool Reached(Vector2 at, float r) => inSwing?.Invoke(at, r) ?? Vector2.Distance(at, point) < reach + r;
+            if (_state == State.Grab && _vine is 1 or 2 && Reached(_vineTip, 10)) { fistBroken(_vineTip); CutVine(); }
+            for (int i = _seeds.Count - 1; i >= 0; i--)
+                if (Reached(_seeds[i].Pos, 10)) { fistBroken(_seeds[i].Pos); _seeds.RemoveAt(i); }
+            for (int i = _bushes.Count - 1; i >= 0; i--)
+                if (Reached(new Vector2(_bushes[i].X, Floor - 15), 20)) { fistBroken(new Vector2(_bushes[i].X, Floor - 15)); _bushes.RemoveAt(i); }
         }
         protected override void ClearHazards() { _seeds.Clear(); _bushes.Clear(); _drops.Clear(); _whipLen = 0; CutVine(); }
 

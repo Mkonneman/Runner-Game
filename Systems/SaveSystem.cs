@@ -25,7 +25,6 @@ namespace Runner_Game
         public int[] TopMeters { get; set; }
         public float SmashRingOpacity { get; set; } = 0.25f;
         public float SkinFxAmount { get; set; } = 1f;
-        public bool InfiniteMoney { get; set; }
         public bool AirHover { get; set; }
         public bool EquipPrompt { get; set; } = true;
         public int Difficulty { get; set; } = 1;  // Normal
@@ -69,7 +68,6 @@ namespace Runner_Game
                 TopMeters = RunStats.TopMeters,
                 SmashRingOpacity = Settings.SmashRingOpacity,
                 SkinFxAmount = Settings.SkinFxAmount,
-                InfiniteMoney = Settings.InfiniteMoney,
                 AirHover = Settings.AirHover,
                 EquipPrompt = Settings.EquipPrompt,
                 Difficulty = (int)Settings.Level,
@@ -115,7 +113,6 @@ namespace Runner_Game
                 RunStats.TopMeters = data.TopMeters ?? Array.Empty<int>();
                 Settings.SmashRingOpacity = Math.Clamp(data.SmashRingOpacity, 0, 1);
                 Settings.SkinFxAmount = Math.Clamp(data.SkinFxAmount, 0, 1);
-                Settings.InfiniteMoney = data.InfiniteMoney;
                 Settings.AirHover = data.AirHover;
                 Settings.EquipPrompt = data.EquipPrompt;
                 Settings.Level = (Settings.Difficulty)Math.Clamp(data.Difficulty, 0, 3);
@@ -132,10 +129,12 @@ namespace Runner_Game
         }
 
         /// <summary>
-        /// Wipes the gems and upgrades (settings stay how they are) and saves right away
+        /// Wipes everything back to a fresh install (gems, gear, progress, settings, keys) and saves right away
         /// </summary>
         public static void ResetPlayerData()
         {
+            Settings.Reset();
+            Controls.ResetToDefaults();
             Shop.Load(0, null, null);
             CaveZones.Checkpoint = 0; CaveZones.Story = 0;
             CaveZones.Reached = new int[CaveZones.Caves]; CaveZones.Beaten = new bool[CaveZones.Caves];

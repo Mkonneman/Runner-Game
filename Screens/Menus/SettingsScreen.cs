@@ -16,7 +16,7 @@ namespace Runner_Game.Screens
         private Texture2D _button;
         private SoundEffect _testSound;   // plays when the sound effect volume changes so you can hear it
 
-        // 3 columns: sound, gameplay, testing. Rows are numbered straight through, then Controls / Reset side by side and Back
+        // 3 columns: sound, gameplay, testing. Rows are numbered straight through, then Controls / Reset side by side and Back / Play logo under them
         private static readonly string[] Labels = { "Music", "Sound effects", "UI sounds", "Screen shake", "Rumble", "Hit stop", "Smash ring", "Skin effects", "Infinite money", "Start at", "Hitboxes", "Equip popup", "Invincible", "Only spawn", "Xbox buttons", "Start at end", "Difficulty" };
         private static readonly string[] ColumnNames = { "Sound", "Gameplay", "Testing" };
         private static readonly int[][] Columns = { new[] { 0, 1, 2 }, new[] { 16, 3, 4, 5, 6, 7, 11 }, new[] { 8, 9, 15, 10, 12, 13, 14 } };
@@ -24,12 +24,14 @@ namespace Runner_Game.Screens
         private const int ColumnX = 49, ColumnWidth = 244, ColumnGap = 256, RowY = 112, RowSpacing = 33;  // 7 rows in the gameplay and testing columns, inside the frame
         private static readonly Rectangle ControlsButton = new Rectangle(355, 342, 190, 38);  // under the gameplay / testing columns, the mini cave has the left side
         private static readonly Rectangle ResetButton = new Rectangle(565, 342, 190, 38);
-        private static readonly Rectangle BackButton = new Rectangle(495, 386, 120, 38);
+        private static readonly Rectangle BackButton = new Rectangle(425, 386, 120, 38);  // Back / Play logo side by side under Controls / Reset
+        private static readonly Rectangle LogoButton = new Rectangle(565, 386, 120, 38);  // testing: plays the studio logo again
         private static int ColumnOf(int row) => Array.FindIndex(Columns, c => Array.IndexOf(c, row) >= 0);
         private static int SpotInColumn(int row) => Array.IndexOf(Columns[ColumnOf(row)], row);
         private const int ControlsRow = 17;
         private const int ResetRow = 18;
         private const int BackRow = 19;
+        private const int LogoRow = 20;
         private int _selected;
         private bool _confirmReset;   // Reset needs a second press so you dont wipe everything by accident
         private string _message = "";
@@ -60,8 +62,11 @@ namespace Runner_Game.Screens
         private Swing MiniSwing() { var b = _mini.Bounds; return new Swing(ItemId.Hammer, new Vector2(b.X + b.Width / 2 + 15, b.Y), Shop.HammerReach * MiniScale, 0); }
         private void MiniShake(float power) { _shakePower = power * Settings.ShakeAmount; _shakeLeft = 0.3f; }
 
-        public SettingsScreen()
+        private readonly bool _openStart;  // game over after a test run opens it with Start at dropped down
+
+        public SettingsScreen(bool openStart = false)
         {
+            _openStart = openStart;
             // Still a popup underneath (pause and the title keep running as they were), it just covers them
             IsPopup = true;
             TransitionOnTime = TimeSpan.FromSeconds(0.2);
@@ -78,6 +83,7 @@ namespace Runner_Game.Screens
             // So the click that opened the menu doesn't also press something
             _lastMouse = VirtualMouse.GetState();
             foreach (int row in Toggles) _knob[row] = ToggleOn(row) ? 1 : 0;
+            if (_openStart) Open(_selected = 9);  // Start at
 
             var content = ScreenManager.Game.Content;
             _wall = content.Load<Texture2D>("Images/Cave/cave_wall");
@@ -201,12 +207,12 @@ namespace Runner_Game.Screens
 
             // Up/Down picks a row, Left/Right changes it (Controls and Reset sit side by side so Left/Right hops between them)
             int was = _selected;
-            bool sideBySide = _selected == ControlsRow || _selected == ResetRow;
+            bool sideBySide = _selected >= ControlsRow;
             // Up/Down stays in the column, off the bottom drops to the buttons. Q / E (or the d-pad / stick sideways) hops columns
             if (input.IsNewKeyPress(Keys.Up) || input.IsNewKeyPress(Keys.W))
-                _selected = _selected == BackRow ? ControlsRow : _selected == ControlsRow ? Columns[1][^1] : _selected == ResetRow ? Columns[2][^1] : SpotInColumn(_selected) > 0 ? Columns[ColumnOf(_selected)][SpotInColumn(_selected) - 1] : _selected;
+                _selected = _selected == BackRow ? ControlsRow : _selected == LogoRow ? ResetRow : _selected == ControlsRow ? Columns[1][^1] : _selected == ResetRow ? Columns[2][^1] : SpotInColumn(_selected) > 0 ? Columns[ColumnOf(_selected)][SpotInColumn(_selected) - 1] : _selected;
             else if (input.IsNewKeyPress(Keys.Down) || input.IsNewKeyPress(Keys.S))
-                _selected = sideBySide ? BackRow : _selected == BackRow ? BackRow : _selected != Columns[ColumnOf(_selected)][^1] ? Columns[ColumnOf(_selected)][SpotInColumn(_selected) + 1] : ColumnOf(_selected) == 2 ? ResetRow : ControlsRow;
+                _selected = _selected == ControlsRow ? BackRow : _selected == ResetRow ? LogoRow : _selected >= BackRow ? _selected : _selected != Columns[ColumnOf(_selected)][^1] ? Columns[ColumnOf(_selected)][SpotInColumn(_selected) + 1] : ColumnOf(_selected) == 2 ? ResetRow : ControlsRow;
             bool left = input.IsNewKeyPress(Keys.Left) || input.IsNewKeyPress(Keys.A);
             bool right = input.IsNewKeyPress(Keys.Right) || input.IsNewKeyPress(Keys.D);
             // Keyboard arrows change the setting, the controller's sideways d-pad / stick moves columns instead (bumpers change it)
@@ -220,8 +226,9 @@ namespace Runner_Game.Screens
             }
             if (sideBySide)
             {
-                if (left) _selected = ControlsRow;
-                if (right) _selected = ResetRow;
+                bool bottom = _selected >= BackRow;
+                if (left) _selected = bottom ? BackRow : ControlsRow;
+                if (right) _selected = bottom ? LogoRow : ResetRow;
             }
             else
             {
@@ -231,6 +238,7 @@ namespace Runner_Game.Screens
             bool back = input.IsNewKeyPress(Keys.Escape) || input.IsNewButtonPress(Buttons.Back) || (_selected == BackRow && input.IsNewKeyPress(Keys.Enter));
             bool reset = _selected == ResetRow && (input.IsNewKeyPress(Keys.Enter) || input.IsNewKeyPress(Keys.Space));
             bool controls = _selected == ControlsRow && (input.IsNewKeyPress(Keys.Enter) || input.IsNewKeyPress(Keys.Space));
+            bool logo = _selected == LogoRow && (input.IsNewKeyPress(Keys.Enter) || input.IsNewKeyPress(Keys.Space));
             if ((input.IsNewKeyPress(Keys.Enter) || input.IsNewKeyPress(Keys.Space)) && _selected < Labels.Length)  // Enter flips a switch or opens a list
             {
                 if (IsToggle(_selected)) Change(_selected, 1);
@@ -256,6 +264,8 @@ namespace Runner_Game.Screens
             if (mouse.Position != _lastMouse.Position && BackButton.Contains(mouse.Position)) _selected = BackRow;
             if (click && ResetButton.Contains(mouse.Position)) reset = true;
             if (click && BackButton.Contains(mouse.Position)) back = true;
+            if (mouse.Position != _lastMouse.Position && LogoButton.Contains(mouse.Position)) _selected = LogoRow;
+            if (click && LogoButton.Contains(mouse.Position)) logo = true;
             _lastMouse = mouse;
             if (_selected != was) Sfx.Play("menu_move", 0.4f, 0f);
 
@@ -263,6 +273,12 @@ namespace Runner_Game.Screens
             {
                 Sfx.UiPick();
                 ScreenManager.AddScreen(new KeybindsScreen());
+                return;
+            }
+            if (logo)
+            {
+                Sfx.UiPick();
+                ScreenManager.AddScreen(new SplashScreen());
                 return;
             }
 
@@ -455,6 +471,11 @@ namespace Runner_Game.Screens
             bool backSelected = _selected == BackRow;
             MenuButton.Draw(spriteBatch, _button, BackButton, MenuButton.Tint(backSelected) * TransitionAlpha);
             DrawText("Back", new Vector2(BackButton.Center.X - font.MeasureString("Back").X * 0.3f, BackButton.Y + 6), backSelected ? Color.Yellow : Color.White, 0.6f);
+
+            // Play logo button (testing)
+            bool logoSelected = _selected == LogoRow;
+            MenuButton.Draw(spriteBatch, _button, LogoButton, MenuButton.Tint(logoSelected) * TransitionAlpha);
+            DrawText("Play logo", new Vector2(LogoButton.Center.X - font.MeasureString("Play logo").X * 0.25f, LogoButton.Y + 7), logoSelected ? Color.Yellow : Color.White, 0.5f);
 
             if (_open >= 0) DrawOpenList(font);  // on top of everything
             spriteBatch.End();

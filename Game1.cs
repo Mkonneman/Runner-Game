@@ -93,6 +93,7 @@ public class Game1 : Game
     private void StartSmoke()
     {
         SaveSystem.Off = true;  // muted, invincible test runs never get saved
+        Controls.SelfCheck();  // key binding, save and load logic
         Settings.Invincible = true;  // nothing hurts so every run lasts its whole step
         Settings.MusicVolume = Settings.SfxVolume = Settings.UiVolume = 0;
         _graphics.IsFullScreen = false; _graphics.PreferredBackBufferWidth = 1280; _graphics.PreferredBackBufferHeight = 720; _graphics.ApplyChanges();
