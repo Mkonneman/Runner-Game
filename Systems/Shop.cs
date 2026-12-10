@@ -8,7 +8,7 @@ namespace Runner_Game
     /// The 3 gear slots, one item equipped in each
     /// </summary>
     // Skin is just looks, picked in the shop (not in Gear). Armor = augments, there's two spots (Armor2 is the second one).
-    // Health is the shop's max health upgrade, never worn. Pet walks with you (the mini golem)
+    // Health is the shop's max health upgrade, never worn. Pet goes with you (Mini Golem, Mini Bat or Dragon Head)
     public enum Slot { Weapon, Ability, Armor, Skin, Armor2, Health, Pet }
 
     /// <summary>
@@ -22,7 +22,8 @@ namespace Runner_Game
         Drill,
         SkinExplorer, SkinTraveller, SkinThief, SkinSoldier, SkinNinja, SkinHazmat, SkinSpacesuit,
         SkinGoldenExplorer, SkinRetroExplorer, SkinRoyalTraveller, SkinGlitchThief, SkinFrostSoldier, SkinStoneSoldier, SkinVoidNinja, SkinCrimsonNinja, SkinMagmaHazmat, SkinNegativeSpacesuit,
-        BoomerangFlail, GolemiteCharm, HealthUp
+        BoomerangFlail, GolemiteCharm, HealthUp,
+        BatPet, DragonPet
     }
 
     /// <summary>
@@ -95,6 +96,10 @@ namespace Runner_Game
                     Values = new[] { 0.25f, 0.5f }, Show = v => $"Come back once per run with {v * 100:0}% health" },
             new() { Id = ItemId.GolemiteCharm, Name = "Mini Golem", Slot = Slot.Pet, Icon = "Images/Items/mini_golem", Price = 180, UpgradePrice = 90,
                     Values = new[] { 1f, 0.9f, -0.85f }, Show = v => v >= 1 ? "A mini golem walks by your side, smashes rocks and gems, punches the boss" : $"Mini golem hits harder, the boss's hits only do {MathF.Abs(v) * 100:0}% damage{(v < 0 ? ", broken fists fly back at him" : "")}" },
+            new() { Id = ItemId.BatPet, Name = "Mini Bat", Slot = Slot.Pet, Icon = "Images/Items/bat_pet", Price = 180, UpgradePrice = 90,
+                    Values = new[] { 1f, 1.4f, 1.8f }, Show = v => v <= 1 ? "A lil bat flies with you and grabs the diamonds for you" : $"Bat flies {(v - 1) * 100:0}% faster and grabs diamonds from further away" },
+            new() { Id = ItemId.DragonPet, Name = "Dragon Head", Slot = Slot.Pet, Icon = "Images/Items/dragon_pet", Price = 180, UpgradePrice = 90,
+                    Values = new[] { 5f, 4f, 3f }, Show = v => $"A floating dragon skull, heals 1% health every {v:0}s while you're hurt" },
             // Max health, its own spot in the shop (not worn, always on)
             new() { Id = ItemId.HealthUp, Name = "Max Health", Slot = Slot.Health, Icon = "Images/Menu/gear_heart", Price = 100, UpgradePrice = 125,
                     Values = new[] { 1.25f, 1.5f, 1.75f }, Show = v => $"+{(v - 1) * 100:0}% max health" },

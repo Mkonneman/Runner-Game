@@ -11,7 +11,7 @@ namespace Runner_Game
     {
         private const float FadeOut = 0.7f;
         private static Song _next;
-        private static float _level, _fadeIn = 1f, _nextFadeIn;
+        private static float _level, _fadeIn = 1f, _nextFadeIn, _stopFade = FadeOut;
         private static bool _stopping;
         // Songs always start from the top: jumping one to a saved spot races MonoGame's music thread and crashes the decoder (NVorbis)
 
@@ -29,10 +29,10 @@ namespace Runner_Game
             Start(song, fadeIn);
         }
 
-        // Fades out, then stops
-        public static void Stop()
+        // Fades out, then stops (fadeOut lets the boss win tune fade with the closing circle)
+        public static void Stop(float fadeOut = FadeOut)
         {
-            _next = null;
+            _next = null; _stopFade = fadeOut;
             if (MediaPlayer.State == MediaState.Playing) _stopping = true;
         }
 
@@ -42,7 +42,7 @@ namespace Runner_Game
         private static void Start(Song song, float fadeIn)
         {
             _next = null; _stopping = false; _fadeIn = fadeIn; _level = 0;
-            MediaPlayer.IsRepeating = true;
+            MediaPlayer.IsRepeating = song.Duration > TimeSpan.FromSeconds(30);  // short jingles (the boss win tune) play once, real songs loop
             MediaPlayer.Volume = 0;
             MediaPlayer.Play(song);
         }
@@ -51,7 +51,7 @@ namespace Runner_Game
         {
             if (_next != null || _stopping)
             {
-                _level -= dt / FadeOut;
+                _level -= dt / (_next == null ? _stopFade : FadeOut);
                 if (_level <= 0)
                 {
                     _level = 0;

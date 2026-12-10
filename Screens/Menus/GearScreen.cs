@@ -17,6 +17,7 @@ namespace Runner_Game.Screens
         private Texture2D _pixel;
         private Texture2D _background;  // dark cave gear room, it's a full screen now not a popup
         private Texture2D _card, _portrait, _heart, _petSheet;  // shop's crystal card for the slots and bag spots
+        private readonly FlyingPet _flyer = new();  // Mini Bat / Dragon Head in the pet nook
         private Texture2D _button;
         private SpriteFont _backFont;
         private Song _music;
@@ -101,6 +102,7 @@ namespace Runner_Game.Screens
             _portrait = content.Load<Texture2D>("Images/Menu/gear_portrait");
             _heart = content.Load<Texture2D>("Images/Menu/gear_heart");
             _petSheet = content.Load<Texture2D>("Images/Boss/golem");  // the normal grey golem
+            _flyer.Load(content);  // bat and dragon skull, whichever you've got on
             _player = content.Load<Texture2D>("Images/Gameplay/player_run");
             _icons = Array.ConvertAll(Shop.Items, item => content.Load<Texture2D>(item.Icon));
             _lastMouse = VirtualMouse.GetState();
@@ -291,6 +293,11 @@ namespace Runner_Game.Screens
             spriteBatch.Draw(_portrait, PetBox, Color.White * a);
             if (MiniGolem.Active)
                 spriteBatch.Draw(_petSheet, new Vector2(PetBox.Center.X, PetBox.Bottom - 16 - 2.5f * MathF.Sin((float)gameTime.TotalGameTime.TotalSeconds * 3)), new Rectangle((int)(gameTime.TotalGameTime.TotalSeconds / 0.15f) % 4 * 100, 0, 100, 100), Color.White * a, 0f, new Vector2(50, 70), 1.2f, SpriteEffects.None, 0f);
+            else if (FlyingPet.Worn != null)
+            {
+                _flyer.Update((float)gameTime.ElapsedGameTime.TotalSeconds, new Vector2(PetBox.Center.X, PetBox.Center.Y - 4), null, false);
+                _flyer.Draw(spriteBatch, 87, a);  // a bit bigger than in a run
+            }
             else DrawText("No pet", new Vector2(PetBox.Center.X - ScreenManager.NumberFont.MeasureString("No pet").X * 0.18f, PetBox.Center.Y - 6), Color.Gray, 0.36f, ScreenManager.NumberFont);
 
             // Slots with their names under them, glow green when what you're carrying fits

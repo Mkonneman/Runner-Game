@@ -134,7 +134,7 @@ namespace Runner_Game.Screens
                 float x = width + 40;
                 if (cave is not (0 or 3) && !Only(Settings.Obstacle.Icicles)) _iceTimer = 1f;
                 else if (!Fits(x - 30, x + 30, Lane.Ceiling, -1)) _iceTimer = 0.3f;  // over holes is fine, it only drops when he's close
-                else { _icicles.Add(new Icicle { X = x }); Spawned(); _iceTimer = RandomHelper.NextFloat(MathHelper.Lerp(5f, 3.5f, Difficulty * 3), MathHelper.Lerp(8f, 6f, Difficulty * 3)); }  // blue is the first third of the ramp
+                else { _icicles.Add(new Icicle { X = x }); Spawned(); float ramp = MathF.Min(1, Difficulty * 3); _iceTimer = RandomHelper.NextFloat(MathHelper.Lerp(5f, 3.5f, ramp), MathHelper.Lerp(8f, 6f, ramp)); }  // blue is the first third of the ramp (capped, past it the void got one every 0.5-2s)
             }
             for (int i = _icicles.Count - 1; i >= 0; i--)
             {
@@ -322,7 +322,6 @@ namespace Runner_Game.Screens
         // Smash swing: icicles and mushrooms near his head, any tendril passing through the reach
         private void SmashHazards()
         {
-            var head = SmashPoint();
             bool InReach(BoundingRectangle box) => InSwing(box);
             for (int i = _icicles.Count - 1; i >= 0; i--)
                 if (InReach(IceBounds(_icicles[i]))) BreakIcicle(i, true);

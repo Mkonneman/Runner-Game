@@ -97,6 +97,7 @@ namespace Runner_Game.Screens
         private float _abilityCooldown, _abilityLeft, _bubbleLeft, _slowLeft;
         private int _abilityStored = 1, _abilityMax = 1;  // charges (maxed Rocket Launcher holds 2)
         private readonly MiniGolem _pet = new();          // Mini Golem pet
+        private readonly FlyingPet _flyer = new();        // Mini Bat / Dragon Head pet
         private readonly List<(Vector2 Pos, float Angle)> _rockets = new();
         private readonly List<(float X, int Dir)> _quakes = new();  // Quake Hammer shockwaves along the arena floor
         private float _maxHealth = 1f;
@@ -125,7 +126,9 @@ namespace Runner_Game.Screens
         {
             _content ??= new ContentManager(ScreenManager.Game.Services, "Content");
             // Boss song from the hallway on (loaded on the game's content so unloading the arena can't pull it out from under the player)
-            Music.Play(ScreenManager.Game.Content.Load<Song>("Audio/Music/final_pixel_clash"), 1.5f);
+            // cave bosses get their own song, the golem keeps the old one
+            string song = _cave switch { 0 => "tunnel_boss", 1 => "cavern_boss_rush", 2 => "bloom_of_doom", _ => "final_pixel_clash" };
+            Music.Play(ScreenManager.Game.Content.Load<Song>("Audio/Music/" + song), 1.5f);
             // the golem's lair in the void's purple (the cave bosses swap in their own cave's art below). On the game's content so the recolor cache keeps them
             var lair = ScreenManager.Game.Content;
             _wall = CaveZones.Recolor(lair.Load<Texture2D>("Images/Arena/cave_wall_grey"))[CaveZones.VoidZone];
@@ -157,6 +160,7 @@ namespace Runner_Game.Screens
             _disc.SetData(disc);
             _skinFx = new SkinFx();
             if (MiniGolem.Active) _pet.Load(_content);
+            if (FlyingPet.Worn != null) _flyer.Load(_content);
             _golem.Load(_content);
             _laserSound = _content.Load<SoundEffect>("Audio/Sfx/laser4");
             _thudSound = _content.Load<SoundEffect>("Audio/Sfx/shockwave");
@@ -442,6 +446,11 @@ namespace Runner_Game.Screens
                 if (_pet.Update(dt, new Vector2(_runner.Position.X - _runner.Facing * 30, 0), boss, x => Ground + Stepped(_scroll + x)))
                     GolemHit(_boss.Smash(_boss.Body.Center, _boss.Body.Radius, MiniGolem.Damage, FistBroken));
             }
+            if (FlyingPet.Worn != null)  // flies at his shoulder (no diamonds in here), the dragon keeps healing
+            {
+                _flyer.Update(dt, new Vector2(_runner.Position.X - _runner.Facing * 30, _runner.Bounds.Y - 10), null, _runner.Facing < 0);
+                _health = _flyer.Heal(dt, _health, _maxHealth);
+            }
             _smashed = false;
             _dust.Update(gameTime);
             _crash.Update(gameTime);
@@ -503,11 +512,12 @@ namespace Runner_Game.Screens
                 }
             }
 
-            // Golem's down: a big freeze on the kill, then he crumbles with sparks bursting off him and the screen shaking
+            // Boss is down: a big freeze on the kill, the chime then the victory tune, sparks bursting off it and the screen shaking
             if (InArena && !Flat) Achievements.Unlock("arena");
             if (_boss.Dying)
             {
                 if (_winT == 0) { HitStop.Freeze(0.3f); Shake(7f, 0.6f); Kick(_boss.Body.Center, 1.5f); Rumble.Death(); Music.Cut(); Sfx.Play("win_chime", 0.8f, 0f); }  // music cuts out, win chime
+                if (_winT < 1.5f && _winT + dt >= 1.5f) Music.Play(ScreenManager.Game.Content.Load<Song>("Audio/Music/level_cleared"), 0.05f);  // victory tune once the chime rings out
                 _winT += dt;
                 if (_winT < 2.4f)
                 {
@@ -538,7 +548,7 @@ namespace Runner_Game.Screens
             if (_leaving)
             {
                 _runner.MinX = -200;
-                if (_runner.Position.X < 170) Iris.Close();  // circle shuts on him as he reaches the edge
+                if (_runner.Position.X < 170) { Iris.Close(); Music.Stop(Iris.CloseTime); }  // circle shuts on him as he reaches the edge, victory tune fades with it
                 if (Iris.Closed && !_done) Win();
             }
         }
@@ -824,6 +834,7 @@ namespace Runner_Game.Screens
             // Him (blinks while he can't get hurt again)
             _skinFx.Draw(spriteBatch, _pixel, TransitionAlpha);  // skin particles behind him, a lil see-through
             if (MiniGolem.Active) _pet.Draw(spriteBatch, _runner.Bounds.Height, TransitionAlpha, _disc);
+            if (FlyingPet.Worn != null) _flyer.Draw(spriteBatch, _runner.Bounds.Height, TransitionAlpha);
             if (_hurtTime <= 0 || (int)(_hurtTime * 10) % 2 == 0)
             {
                 float up = MathHelper.Clamp((_runner.GroundY - _runner.Position.Y) / 300f, 0, 1), sw = 56 * (1 - up * 0.5f), sh = 10 * (1 - up * 0.5f);

@@ -17,7 +17,7 @@ namespace Runner_Game
         public static float Left => Active ? MathF.Max(0, Hold + Open - _t) : 0;  // seconds till it's fully open
         public static void Start() { _t = 0; _close = -1; }
 
-        private const float CloseTime = 1.1f;
+        public const float CloseTime = 1.1f;
         private static float _close = -1;                // -1 = not closing
         public static void Close() { if (_close < 0) _close = 0; }
         public static bool Closed => _close >= CloseTime + 0.25f;  // shut, plus a beat of black

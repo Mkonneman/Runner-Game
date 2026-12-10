@@ -76,7 +76,7 @@ namespace Runner_Game
             var b = runner.Bounds;
             var feet = new Vector2(runner.Position.X, b.Bottom);
             var back = new Vector2(b.X + 4, b.Y + b.Height * 0.4f);
-            bool onGround = runner.IsOnGround, landed = onGround && !_wasOnGround, jumped = !onGround && _wasOnGround;
+            bool onGround = runner.IsOnGround, landed = onGround && !_wasOnGround;
             bool dashing = runner.Velocity != Vector2.Zero, running = runner.IsMoving;
             _wasOnGround = onGround;
 

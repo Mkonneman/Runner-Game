@@ -666,7 +666,6 @@ namespace Runner_Game
                 var b = Body;
                 for (float a = 0; a < MathHelper.TwoPi; a += 0.05f)
                     spriteBatch.Draw(Pixel, new Rectangle((int)(b.Center.X + MathF.Cos(a) * b.Radius), (int)(b.Center.Y + MathF.Sin(a) * b.Radius), 2, 2), Color.Yellow);
-                float reachX = Feet.X + (_faceLeft ? -1 : 1) * 32 * Scale;
                 var cone = Color.Red * (_state == State.Windup || _state == State.Swipe ? 1f : 0.35f);
                 for (int h = 0; h < SwipeH; h += 2)  // cone outline
                 {

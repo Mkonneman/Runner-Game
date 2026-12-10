@@ -76,6 +76,7 @@ namespace Runner_Game.Screens
         private float _abilityCooldown, _abilityCooldownLeft;  // abilities other than Dash keep their own cooldown here (time till the next charge)
         private int _abilityStored = 1, _abilityMax = 1;      // charges ready / how many it holds (maxed Rocket Launcher holds 2)
         private readonly MiniGolem _pet = new();              // Mini Golem pet
+        private readonly FlyingPet _flyer = new();            // Mini Bat / Dragon Head pet
         private float _bubbleLeft;                        // Bubble Shield is up
         private float _slowLeft;                          // Time Slow is running
         private float _safeTime;                          // can't be touched at all (bubble just popped or Phoenix Heart saved you)
@@ -420,6 +421,7 @@ namespace Runner_Game.Screens
             _dash.Initialize();
             _skinFx = new SkinFx();
             if (MiniGolem.Active) _pet.Load(_content);
+            if (FlyingPet.Worn != null) _flyer.Load(_content);
             _rockDust = new RockDustParticleSystem(ScreenManager.Game);
             _rockDust.Initialize();
             _hoverDust = new RockDustParticleSystem(ScreenManager.Game) { Size = 0.45f };
@@ -527,6 +529,7 @@ namespace Runner_Game.Screens
             Iris.Center = new Vector2(_runner.Bounds.X + _runner.Bounds.Width / 2, _runner.Bounds.Y + _runner.Bounds.Height / 2);  // circle opens on him
             _skinFx.Update(realDt, _runner, FloorY + 22, _smashedLastFrame);
             if (MiniGolem.Active && !_falling) UpdatePet(realDt);
+            if (FlyingPet.Worn != null && !_falling) UpdateFlyer(realDt);
             _smashedLastFrame = false;
             if (_endPhase < 2) UpdateAbility(realDt);
             GearSparkles();
@@ -1223,6 +1226,22 @@ namespace Runner_Game.Screens
             if (rock >= 0) BreakRock(rock); else if (gem >= 0) BreakGem(gem);
         }
 
+        // Mini Bat goes for the closest diamond on screen ahead of you, Dragon Head heals you a lil at a time
+        private void UpdateFlyer(float dt)
+        {
+            var b = _runner.Bounds;
+            int pick = -1; float best = FlyingPet.Reach;
+            for (int d = 0; d < _diamonds.Count; d++)
+            {
+                float ahead = _diamonds[d].X - b.X;
+                if (FlyingPet.IsBat && ahead > -40 && ahead < best && _diamonds[d].X < Game1.VirtualWidth - 10) { best = ahead; pick = d; }
+            }
+            if (_flyer.Update(dt, new Vector2(b.X - 8, b.Y - 12), pick >= 0 ? _diamonds[pick] : null, false) && pick >= 0) CollectDiamond(pick);
+            float was = _health;
+            _health = _flyer.Heal(dt, _health, _maxHealth);
+            if (_health > was) _pluses.Add((new Vector2(b.X + b.Width / 2, b.Y - 4), 0));  // one lil plus over his head
+        }
+
         // Hit box of a gemstone (the thin middle so it feels fair)
         private BoundingRectangle GemBounds((float X, bool Top, Color Tint, float Tip) gem) => gem.Top
             ? new BoundingRectangle(gem.X - gem.Tip * 0.1f, 0, gem.Tip * 0.2f, gem.Tip)  // thin middle, the whole length from the roof to the tip
@@ -1356,17 +1375,20 @@ namespace Runner_Game.Screens
             {
                 _diamonds[d] -= new Vector2(_scrollStep, 0);
                 if (RandomHelper.Next(0, 40) == 0) _hoverDust.PlaceDust(_diamonds[d] + new Vector2(RandomHelper.NextFloat(-8, 8), -6), new Color(220, 250, 255));  // twinkle
-                if (me.CollidesWith(new BoundingRectangle(_diamonds[d].X - 10, _diamonds[d].Y - 10, 20, 20)))
-                {
-                    _score += DiamondPoints;
-                    _hoverDust.PlaceDust(_diamonds[d], new Color(150, 240, 255));
-                    Sfx.Play("diamond", 0.25f);  // little ding
-                    _coinPops.Add((_diamonds[d], 0));
-                    Achievements.Add("diamonds");
-                    _diamonds.RemoveAt(d);
-                }
+                if (me.CollidesWith(new BoundingRectangle(_diamonds[d].X - 10, _diamonds[d].Y - 10, 20, 20))) CollectDiamond(d);
                 else if (_diamonds[d].X < -30) _diamonds.RemoveAt(d);
             }
+        }
+
+        // Grabbed one (you or the Mini Bat)
+        private void CollectDiamond(int d)
+        {
+            _score += DiamondPoints;
+            _hoverDust.PlaceDust(_diamonds[d], new Color(150, 240, 255));
+            Sfx.Play("diamond", 0.25f);  // little ding
+            _coinPops.Add((_diamonds[d], 0));
+            Achievements.Add("diamonds");
+            _diamonds.RemoveAt(d);
         }
 
         // Diamond shapes as offsets from the first one (x along, y up from the floor line), the jump arc is saved for holes
@@ -1541,7 +1563,6 @@ namespace Runner_Game.Screens
             _lastCooldown[position.X] = cooldownLeft;
             var squashed = MenuButton.Squash(full, false);
             var spriteBatch = ScreenManager.SpriteBatch;
-            var font = ScreenManager.MenuFont;
             float iconScale = Hud.TrayIcon / (float)icon.Width;  // HUD art is 64px, shrunk to fit the tray
             float size = icon.Width * iconScale;
 
@@ -1675,7 +1696,7 @@ namespace Runner_Game.Screens
 
         private Texture2D _darkHole;  // black with a soft see-through circle in the middle
         private const float LightRadius = 450f, LightWidth = 820f;  // tall enough for jumps, a bit tighter around him
-        private static readonly (float Dark, float Size)[] CaveLight = { (0.45f, 1.3f), (0.6f, 1.15f), (0.74f, 1f), (0.82f, 0.9f) };  // blue, ember, moss, void (darkest)
+        private static readonly (float Dark, float Size)[] CaveLight = { (0.45f, 1.3f), (0.6f, 1.15f), (0.74f, 1f), (0.77f, 1f) };  // blue, ember, moss, void (darkest, but you can still see)
 
         private void DrawDarkness(SpriteBatch spriteBatch, Vector2 light, Matrix shake)
         {
@@ -1883,6 +1904,7 @@ namespace Runner_Game.Screens
             if (!_falling && !_swinging && _floor.TileAtLooping(0, FloorScroll, _runner.Position.X, FloorTile) != GapTile) DrawShadow(spriteBatch, 1f);
             _skinFx.Draw(spriteBatch, _pixel, TransitionAlpha);  // skin particles behind him, a lil see-through
             if (MiniGolem.Active) _pet.Draw(spriteBatch, _runner.Bounds.Height, TransitionAlpha, _disc);
+            if (FlyingPet.Worn != null) _flyer.Draw(spriteBatch, _runner.Bounds.Height, TransitionAlpha);
             _skinFx.DrawBehind(spriteBatch, _runner, TransitionAlpha);
             _runner.Draw(_isGameOver ? new GameTime() : gameTime, spriteBatch); // zero time after a crash freezes his animation
             spriteBatch.End();

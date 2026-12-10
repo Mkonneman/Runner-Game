@@ -2221,6 +2221,41 @@
 /processorParam:Version=3.8.5.1
 /build:Audio/Music/final_pixel_clash.ogg
 
+#begin Audio/Music/tunnel_boss.ogg
+/importer:OggImporter
+/processor:SongProcessor
+/processorParam:Quality=Best
+/processorParam:Version=3.8.5.1
+/build:Audio/Music/tunnel_boss.ogg
+
+#begin Audio/Music/bloom_of_doom.ogg
+/importer:OggImporter
+/processor:SongProcessor
+/processorParam:Quality=Best
+/processorParam:Version=3.8.5.1
+/build:Audio/Music/bloom_of_doom.ogg
+
+#begin Audio/Music/cavern_boss_rush.ogg
+/importer:OggImporter
+/processor:SongProcessor
+/processorParam:Quality=Best
+/processorParam:Version=3.8.5.1
+/build:Audio/Music/cavern_boss_rush.ogg
+
+#begin Audio/Music/level_0.ogg
+/importer:OggImporter
+/processor:SongProcessor
+/processorParam:Quality=Best
+/processorParam:Version=3.8.5.1
+/build:Audio/Music/level_0.ogg
+
+#begin Audio/Music/level_cleared.ogg
+/importer:OggImporter
+/processor:SongProcessor
+/processorParam:Quality=Best
+/processorParam:Version=3.8.5.1
+/build:Audio/Music/level_cleared.ogg
+
 #begin Audio/Music/dripping_dangers.ogg
 /importer:OggImporter
 /processor:SongProcessor
@@ -2580,6 +2615,32 @@
 /processorParam:TextureFormat=Color
 /processorParam:Version=3.8.5.1
 /build:Images/Items/mini_golem.png
+
+#begin Images/Items/bat_pet.png
+/importer:TextureImporter
+/processor:TextureProcessor
+/processorParam:ColorKeyColor=255,0,255,255
+/processorParam:ColorKeyEnabled=True
+/processorParam:GenerateMipmaps=False
+/processorParam:PremultiplyAlpha=True
+/processorParam:ResizeToPowerOfTwo=False
+/processorParam:MakeSquare=False
+/processorParam:TextureFormat=Color
+/processorParam:Version=3.8.5.1
+/build:Images/Items/bat_pet.png
+
+#begin Images/Items/dragon_pet.png
+/importer:TextureImporter
+/processor:TextureProcessor
+/processorParam:ColorKeyColor=255,0,255,255
+/processorParam:ColorKeyEnabled=True
+/processorParam:GenerateMipmaps=False
+/processorParam:PremultiplyAlpha=True
+/processorParam:ResizeToPowerOfTwo=False
+/processorParam:MakeSquare=False
+/processorParam:TextureFormat=Color
+/processorParam:Version=3.8.5.1
+/build:Images/Items/dragon_pet.png
 
 #begin Images/Fx/rock_debris.png
 /importer:TextureImporter

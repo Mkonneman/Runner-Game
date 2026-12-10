@@ -415,7 +415,6 @@ namespace Runner_Game.Screens
             var spriteBatch = ScreenManager.SpriteBatch;
             var font = ScreenManager.Game.Content.Load<SpriteFont>("Fonts/SettingsFont");  // settings keeps the original Pixellari, easiest to read here
             var viewport = ScreenManager.GraphicsDevice.Viewport;
-            var mouse = VirtualMouse.GetState().Position;
 
             spriteBatch.Begin(samplerState: SamplerState.PointClamp);  // keeps the button art crisp
 

@@ -162,7 +162,7 @@ namespace Runner_Game.Screens
             _glow = content.Load<Texture2D>("Images/Particles/particle");
             _eyeSparks = new SparkParticleSystem(ScreenManager.Game, new Color(255, 60, 40), 1.2f, 0.3f, new Vector2(0, -20), new Vector2(0, -20), wobble: 8, wobbleSpeed: 3);
             _eyeSparks.Initialize();
-            _titleMusic = content.Load<Song>("Audio/Music/title_screen");  // new title theme
+            _titleMusic = content.Load<Song>(RandomHelper.Next(0, 1) == 0 ? "Audio/Music/title_screen" : "Audio/Music/level_0");  // one of the two title themes, picked each time the title opens
 
             // Same runner as the game
             _runner = new Runner();
