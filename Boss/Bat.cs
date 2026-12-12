@@ -14,14 +14,14 @@ namespace Runner_Game
     {
         protected override int MaxHp => 26;
         public override Color Color => new(120, 180, 255);
-        private enum State { Intro, Fly, Warn, Dive, Rest, Climb, Move, Rain, Breath, Gust }
-        private State _state = State.Intro, _next;
+        private enum State { Fly, Warn, Dive, Rest, Climb, Move, Rain, Breath, Gust }
+        private State _state = State.Fly, _next;  // its swoop in is the entrance, then it's straight into the fight
         // Health left (of the full bar) where it does the gust or the rain, in order
         private static readonly (float At, State Trick)[] Marks = { (0.8f, State.Gust), (0.6f, State.Rain), (0.4f, State.Gust), (0.2f, State.Rain) };
         private int _mark;
         private int _lastRain = -1;             // icicle rain pattern last time
         private float _aimX;                    // where the swoop bottoms out (follows you while it warns)
-        private float _flyFor = 2.5f;
+        private float _flyFor = 0.8f;
         private bool _diveNext = true;          // takes turns: swoop, trick, swoop...
         private Vector2 _from, _to, _out;      // swoop: start, lowest point (at you), where it pulls out
         private Vector2 _spot;                 // where it flies to for a trick
@@ -59,11 +59,24 @@ namespace Runner_Game
 
         public Bat()
         {
-            Pos = new Vector2(600, 130); Radius = 22;
+            Pos = SwoopFrom; Radius = 22;  // off screen till its entrance
             for (int i = 0; i < 9; i++) _ice.Add(new Ice { X = SlotX(i), Slot = i, Grow = 1 });
         }
 
         private void Go(State s) { _state = s; T = 0; _started = false; }
+
+        // Entrance: screeches off screen, shoots in from the top right, swoops low across the room, pulls up to the middle and screams
+        private static readonly Vector2 SwoopFrom = new(940, 30), Hover = new(427, 140);
+        private const float SwoopTime = 0.9f;
+        public override Vector2 Spot => Hover;
+        protected override void Entrance(float dt)
+        {
+            if (EnterT - dt <= 0) Sfx.Play("bat_screech", 0.6f);
+            float k = MathHelper.Clamp(EnterT / SwoopTime, 0, 1);
+            Pos = Curve(SwoopFrom, new Vector2(600, Floor - 80), Hover, 1 - (1 - k) * (1 - k)) + new Vector2(0, k >= 1 ? 6 * MathF.Sin(Life * 3) : 0);  // fast in, eases into a hover
+            if (k < 1 && (_trailTimer -= dt) <= 0) { _trail.Add(Pos); _trailTimer = 0.03f; if (_trail.Count > 6) _trail.RemoveAt(0); }
+            if (EnterT - dt < SwoopTime && EnterT >= SwoopTime) { _trail.Clear(); Screech(); }
+        }
 
         protected override void Think(float dt, Runner runner, Action<string> hurt)
         {
@@ -73,15 +86,10 @@ namespace Runner_Game
             // Crossed a health mark: drops whatever it's doing for that trick (skips any it blew past in one hit)
             int crossed = _mark;
             while (crossed < Marks.Length && Hp <= Marks[crossed].At * MaxHp) crossed++;
-            if (crossed > _mark && _state is not (State.Intro or State.Move or State.Rain or State.Gust)) { _mark = crossed; _trail.Clear(); StartTrick(Marks[crossed - 1].Trick); }
+            if (crossed > _mark && _state is not (State.Move or State.Rain or State.Gust)) { _mark = crossed; _trail.Clear(); StartTrick(Marks[crossed - 1].Trick); }
             bool first = !_started; _started = true;
             switch (_state)
             {
-                case State.Intro:  // flies in and screeches twice, then the fight's on
-                    Pos += (new Vector2(427, 140) - Pos) * MathF.Min(1, dt * 3);
-                    if (T - dt < 0.4f && T >= 0.4f || T - dt < 1f && T >= 1f) Screech();
-                    if (T > 1.7f) { Go(State.Fly); _flyFor = 0.8f; }
-                    break;
                 case State.Fly:  // big lazy figure 8 across the top
                     Pos += (Loop() - Pos) * MathF.Min(1, dt * 6);
                     if (T > _flyFor)

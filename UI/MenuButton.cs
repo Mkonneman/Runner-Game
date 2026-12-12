@@ -35,6 +35,9 @@ namespace Runner_Game.Screens
         // so whatever pops up under the press that opened it (a new screen's default button) doesn't bounce
         private static HashSet<Point> _shownLast = new(), _shownNow = new();
 
+        // False while drawing a screen that's under a popup, so its buttons sit still (ScreenManager sets it per screen)
+        public static bool Live = true;
+
         // Once a frame (InputState calls it), finds this frame's click / confirm press and ages the squashes
         public static void Update(float dt)
         {
@@ -76,7 +79,7 @@ namespace Runner_Game.Screens
         {
             bool wasShowing = _shownLast.Contains(dest.Center);
             _shownNow.Add(dest.Center);
-            if (wasShowing && ((_clicked && dest.Contains(VirtualMouse.GetState().Position)) || (_confirmed && selected))) { _squashes[dest.Center] = 0; _squashRects[dest.Center] = dest; }
+            if (Live && wasShowing && ((_clicked && dest.Contains(VirtualMouse.GetState().Position)) || (_confirmed && selected))) { _squashes[dest.Center] = 0; _squashRects[dest.Center] = dest; }
             var s = ScaleAt(dest.Center);
             if (s == Vector2.One) return dest;
             int w = (int)(dest.Width * s.X), h = (int)(dest.Height * s.Y);
@@ -120,6 +123,7 @@ namespace Runner_Game.Screens
         // Under the mouse or picked with keys / controller, start (or keep) its grow spring
         public static void Hover(Rectangle dest, bool hot)
         {
+            hot &= Live;
             if (hot && !_springs.ContainsKey(dest.Center)) _springs[dest.Center] = new Spring();
             if (_springs.TryGetValue(dest.Center, out var sp)) { sp.Rect = dest; sp.Hot |= hot; }
         }

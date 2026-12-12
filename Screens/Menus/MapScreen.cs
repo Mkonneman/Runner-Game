@@ -20,7 +20,9 @@ namespace Runner_Game.Screens
             new[] { new Vector2(460, 279), new Vector2(545, 238) },                          // moss
             new[] { new Vector2(270, 221), new Vector2(360, 180), new Vector2(437, 128) },   // void: cave, hallway, golem
         };
-        private const float HitRadius = 24f;
+        private const float HitRadius = 26f;
+        private static readonly Vector2 FlagMid = new(6, -12);  // middle of a flag and its platform (the spot is the platform's base), clicks land around this
+        private static readonly Rectangle BackButton = new(714, 426, 120, 40);  // bottom right
 
         // Weather over each cave on the art (center, half size): snow on the ice, embers off the lava, green motes in the moss, purple in the void
         private static readonly (Vector2 Center, Vector2 Half, float Rate)[] Areas =
@@ -32,7 +34,8 @@ namespace Runner_Game.Screens
         };
         private static readonly Color[] AreaColors = { Color.White, new(255, 140, 40), new(120, 255, 120), new(170, 80, 255) };
         private readonly System.Collections.Generic.List<(Vector2 Pos, Vector2 Vel, float Age, float Life, int Cave)> _motes = new();
-        private Texture2D _map, _pixel, _glow;
+        private Texture2D _map, _pixel, _glow, _weakArrows, _button;
+        private SpriteFont _backFont;
         private int _cave = CaveZones.Story, _stop = CaveZones.Checkpoint;  // highlighted spot
         private (int Cave, int Stop)? _hover;                                // mouse over a spot (could be a locked one)
         private float _time;
@@ -49,6 +52,9 @@ namespace Runner_Game.Screens
             var content = ScreenManager.Game.Content;
             _map = content.Load<Texture2D>("Images/Menu/map");
             _glow = content.Load<Texture2D>("Images/Particles/particle");
+            _weakArrows = content.Load<Texture2D>("Images/Fx/weak_arrows");  // the boss fight's weak spot corners, marks the pick
+            _button = content.Load<Texture2D>("Images/Menu/title_button");
+            _backFont = content.Load<SpriteFont>("Fonts/SettingsFont");
             _pixel = new Texture2D(ScreenManager.GraphicsDevice, 1, 1);
             _pixel.SetData(new[] { Color.White });
             _lastMouse = VirtualMouse.GetState();
@@ -115,14 +121,15 @@ namespace Runner_Game.Screens
             _hover = null;
             for (int c = 0; c < Spots.Length; c++)
                 for (int s = 0; s < Spots[c].Length; s++)
-                    if (Vector2.Distance(mouse.Position.ToVector2(), Spots[c][s]) < HitRadius) _hover = (c, s);
+                    if (Vector2.Distance(mouse.Position.ToVector2(), Spots[c][s] + FlagMid) < HitRadius) _hover = (c, s);
             if (_hover is (int hc, int hs) && Open(hc, hs))
             {
                 if ((hc, hs) != (_cave, _stop)) Sfx.UiMove();
                 (_cave, _stop) = (hc, hs);
             }
 
-            if (input.IsNewKeyPress(Keys.Enter) || input.IsNewKeyOnly(Keys.Space) || click && _hover is (int pc, int ps) && Open(pc, ps))
+            if (click && BackButton.Contains(mouse.Position)) { Sfx.UiBack(); ExitScreen(); return; }
+            if (input.IsNewKeyPress(Keys.Enter) || input.IsNewKeyOnly(Keys.Space) || click && _hover is (int pc, int ps) && Open(pc, ps))  // picks it and goes back to the main menu with it set
             {
                 CaveZones.Story = _cave; CaveZones.Checkpoint = _stop;
                 SaveSystem.Save();
@@ -159,6 +166,7 @@ namespace Runner_Game.Screens
             sb.End();
 
             sb.Begin();
+            Vector2? pickAt = null;
             for (int c = 0; c < Spots.Length; c++)
             {
                 var color = CaveZones.BarColors[c == CaveZones.VoidCave ? CaveZones.VoidZone : c];
@@ -173,11 +181,22 @@ namespace Runner_Game.Screens
                     if (picked)
                     {
                         sb.Draw(_glow, p, null, color * (0.5f + 0.2f * MathF.Sin(_time * 5)) * a, 0f, new Vector2(8), 4.5f, SpriteEffects.None, 0f);
-                        float bob = MathF.Abs(MathF.Sin(_time * 4)) * 6;
-                        for (int k = 0; k < 8; k++) sb.Draw(_pixel, new Rectangle((int)p.X - 8 + k, (int)(p.Y - 54 - bob) + k, 16 - k * 2, 1), Color.White * a);  // arrow over it
+                        pickAt = p;
                     }
                     DrawFlag(sb, p, s == Spots[c].Length - 1 && CaveZones.Beaten[c] ? Color.Gold : color, a);  // gold flag on a beaten boss
                 }
+            }
+
+            if (pickAt is Vector2 pick)  // the boss's weak spot corners around the pick, same pulse (sharp pixels, so its own batch)
+            {
+                sb.End();
+                sb.Begin(samplerState: SamplerState.PointClamp);
+                float r = 20 + 3 * MathF.Sin(_time * 6);
+                var mid = pick + FlagMid;  // around the flag and its platform
+                for (int k = 0; k < 4; k++)  // top left, top right, bottom left, bottom right
+                    sb.Draw(_weakArrows, mid + new Vector2(k % 2 == 0 ? -r : r, k < 2 ? -r : r), new Rectangle(k * 11, 0, 11, 11), Color.White * a, 0f, new Vector2(5.5f), 2f, SpriteEffects.None, 0f);
+                sb.End();
+                sb.Begin();
             }
 
             // Name of the pick (or of the locked spot under the mouse) and the keys
@@ -211,6 +230,14 @@ namespace Runner_Game.Screens
                 Hud.KeyLine(sb, ScreenManager.MenuFont, "", Controls.UsingPad ? "A" : "Enter", "pick", new Vector2(360, 456), 0.4f, Color.White, a);
                 Hud.KeyLine(sb, ScreenManager.MenuFont, "", Controls.UsingPad ? "B" : "Esc", "back", new Vector2(494, 456), 0.4f, Color.White, a);
             }
+
+            // Rock Back button like the other menus
+            bool backHot = BackButton.Contains(VirtualMouse.GetState().Position);
+            MenuButton.Draw(sb, _button, BackButton, MenuButton.Tint(backHot) * a, true, backHot);
+            var backSize = _backFont.MeasureString("Back") * 0.5f;
+            var backAt = new Vector2(BackButton.Center.X - backSize.X / 2, BackButton.Center.Y - backSize.Y / 2);
+            sb.DrawString(_backFont, "Back", backAt + new Vector2(2), Color.Black * a, 0f, Vector2.Zero, 0.5f, SpriteEffects.None, 0f);
+            sb.DrawString(_backFont, "Back", backAt, (backHot ? Color.Yellow : Color.White) * a, 0f, Vector2.Zero, 0.5f, SpriteEffects.None, 0f);
             sb.End();
         }
 

@@ -60,26 +60,26 @@ namespace Runner_Game
             new() { Id = ItemId.Pickaxe, Name = "Sacred Pick", Slot = Slot.Weapon, Icon = "Images/Items/pickaxe", Price = 600, UpgradePrice = 200,
                     Values = new[] { 1.4f, 1.15f, 0.75f }, Show = v => $"Quick, breaks spikes too, reach grows each level, {v:0.##}s cooldown" },
             new() { Id = ItemId.QuakeHammer, Name = "Quake Hammer", Slot = Slot.Weapon, Icon = "Images/Items/quake_hammer", Price = 400, UpgradePrice = 140,
-                    Values = new[] { 3.5f, 2.8f, 2.2f, 1.6f }, Show = v => $"Huge swing, shockwave on the ground, {v:0.#}s{(v <= 2.8f ? ", smash midair to ground pound" : "")}{(v <= 2.2f ? ", taller shockwave" : "")}" },
+                    Values = new[] { 3.5f, 2.8f, 2.2f, 1.6f }, Show = v => $"Huge swing that sends a shockwave along the ground{(v <= 2.8f ? ", smash midair to ground pound" : "")}{(v <= 2.2f ? ", taller shockwave" : "")}, {v:0.#}s cooldown" },
             new() { Id = ItemId.BoomerangFlail, Name = "Boomerang Flail", Slot = Slot.Weapon, Icon = "Images/Items/boomerang_flail", Price = 280, UpgradePrice = 100,
-                    Values = new[] { 1.6f, 1.3f, 1f }, Show = v => $"Thrown out and back, smashes everything it passes, bigger loop each level{(v <= 1 ? ", the chain cuts rocks too" : "")}, {v:0.#}s cooldown" },
+                    Values = new[] { 1.6f, 1.3f, 1f }, Show = v => $"Flies out and back, smashing everything it passes, bigger loop each level{(v <= 1 ? ", the chain cuts rocks too" : "")}, {v:0.#}s cooldown" },
 
             // Abilities (on the Ability key)
             new() { Id = ItemId.Dash, Name = "Dash", Slot = Slot.Ability, Icon = "Images/Items/dash", Price = 0, UpgradePrice = 30,
-                    Values = new[] { 2f, 1.6f, 1.3f, 1.2f }, Show = v => $"Quick burst sideways, {v:0.##}s cooldown{(v <= 1.3f ? ", breaks everything you dash through" : "")}{(v <= 1.2f ? ", holds 2 dashes" : "")}" },
+                    Values = new[] { 2f, 1.6f, 1.3f, 1.2f }, Show = v => $"Quick burst of speed, {v:0.##}s cooldown{(v <= 1.3f ? ", breaks everything you dash through" : "")}{(v <= 1.2f ? ", holds 2 dashes" : "")}" },
             new() { Id = ItemId.PatchUp, Name = "Heal Locket", Slot = Slot.Ability, Icon = "Images/Items/heal_locket", Price = 50, UpgradePrice = 50,
                     Values = new[] { 0.2f, 0.3f, -0.4f }, Show = v => $"Heals {MathF.Abs(v) * 100:0}% health, 25s cooldown{(v < 0 ? $", everything you break heals {LifeSteal * 100:0.#} HP" : "")}" },
             new() { Id = ItemId.BubbleShield, Name = "Bubble Shield", Slot = Slot.Ability, Icon = "Images/Items/bubble_shield", Price = 150, UpgradePrice = 70,
-                    Values = new[] { 3f, 4f, 5f, -4f }, Show = v => v < 0 ? $"Nothing can hurt you for {-v:0}s, 9s cooldown" : $"Blocks the next hit for {v:0}s, {21 - 2 * v:0}s cooldown" },
+                    Values = new[] { 3f, 4f, 5f, -4f }, Show = v => v < 0 ? $"Nothing can hurt you for {-v:0}s, 9s cooldown" : $"A bubble that blocks one hit, lasts {v:0}s, {21 - 2 * v:0}s cooldown" },
             new() { Id = ItemId.TimeSlow, Name = "Time Slow", Slot = Slot.Ability, Icon = "Images/Items/time_slow", Price = 250, UpgradePrice = 100,
-                    Values = new[] { 2.5f, 3.5f, -4.5f }, Show = v => v < 0 ? $"World drops to a third speed for {-v:0.#}s while you stay full speed, 20s cooldown" : $"Half speed world for {v:0.#}s, 20s cooldown" },
+                    Values = new[] { 2.5f, 3.5f, -4.5f }, Show = v => v < 0 ? $"Slows the world to a third speed for {-v:0.#}s while you stay full speed, 20s cooldown" : $"Slows the world to half speed for {v:0.#}s, 20s cooldown" },
             // negative cooldown = homing rockets (the last upgrade)
             new() { Id = ItemId.RocketLauncher, Name = "Rocket Launcher", Slot = Slot.Ability, Icon = "Images/Items/rocket_launcher", Price = 300, UpgradePrice = 130,
-                    Values = new[] { 8f, 6.5f, 5f, -5f }, Show = v => v < 0 ? $"Homing rockets, holds 2 at once, {-v:0.#}s cooldown" : v < 8 ? $"Homing rockets, {v:0.#}s cooldown" : $"Rocket blows up the next wall or rock, {v:0.#}s" },
+                    Values = new[] { 8f, 6.5f, 5f, -5f }, Show = v => v < 0 ? $"Homing rockets, holds 2 at once, {-v:0.#}s cooldown" : v < 8 ? $"Homing rockets, {v:0.#}s cooldown" : $"Fires a rocket that blows up the next wall or rock, {v:0.#}s cooldown" },
 
             // Armor (always on)
             new() { Id = ItemId.HazardHat, Name = "Hazard Hat", Slot = Slot.Armor, Icon = "Images/Items/hazard_hat", Price = 0, UpgradePrice = 30,
-                    Values = new[] { 0.23f, 0.21f, 0.19f }, Show = v => $"Rocks only take {v * 100:0}% health" },  // normally 25
+                    Values = new[] { 0.23f, 0.21f, 0.19f }, Show = v => $"Falling rocks only take {v * 100:0}% of your health (normally 25%)" },
             new() { Id = ItemId.MinersVest, Name = "Miner's Vest", Slot = Slot.Armor, Icon = "Images/Items/miners_vest", Price = 50, UpgradePrice = 50,
                     Values = new[] { 0.97f, 0.95f, 0.92f }, Show = v => $"Everything hurts {(1 - v) * 100:0}% less" },  // tiny on purpose, max health is its own upgrade now
             new() { Id = ItemId.MirrorHelm, Name = "Mirror Helm", Slot = Slot.Armor, Icon = "Images/Items/mirror_helm", Price = 200, UpgradePrice = 150,
@@ -87,7 +87,7 @@ namespace Runner_Game
             new() { Id = ItemId.SpringBoots, Name = "Spring Boots", Slot = Slot.Armor, Icon = "Images/Items/spring_boots", Price = 50, UpgradePrice = 40,
                     Values = new[] { 1.15f, 1.3f, 1.45f }, Show = v => $"Hold jump to go {(v - 1) * 100:0}% higher, tap for a hop" },
             new() { Id = ItemId.CrystalPlate, Name = "Crystal Plate", Slot = Slot.Armor, Icon = "Images/Items/crystal_plate", Price = 150, UpgradePrice = 70,
-                    Values = new[] { 0.45f, 0.4f, 0.35f }, Show = v => $"Spikes only take {v * 100:0}% health" },  // normally 50
+                    Values = new[] { 0.45f, 0.4f, 0.35f }, Show = v => $"Spikes only take {v * 100:0}% of your health (normally 50%)" },
             new() { Id = ItemId.HoverBoots, Name = "Hover Boots", Slot = Slot.Armor, Icon = "Images/Items/hover_boots", Price = 60, UpgradePrice = 60,
                     Values = new[] { 0.8f, 1.4f, 2f }, Show = v => $"Float over holes, hold jump in the air to hover for {v:0.#}s" },
             new() { Id = ItemId.LuckyCharm, Name = "Lucky Charm", Slot = Slot.Armor, Icon = "Images/Items/lucky_charm", Price = 50, UpgradePrice = 70,
@@ -95,9 +95,9 @@ namespace Runner_Game
             new() { Id = ItemId.PhoenixHeart, Name = "Phoenix Heart", Slot = Slot.Armor, Icon = "Images/Items/phoenix_heart", Price = 250, UpgradePrice = 250,
                     Values = new[] { 0.25f, 0.5f }, Show = v => $"Come back once per run with {v * 100:0}% health" },
             new() { Id = ItemId.GolemiteCharm, Name = "Mini Golem", Slot = Slot.Pet, Icon = "Images/Items/mini_golem", Price = 180, UpgradePrice = 90,
-                    Values = new[] { 1f, 0.9f, -0.85f }, Show = v => v >= 1 ? "A mini golem walks by your side, smashes rocks and gems, punches the boss" : $"Mini golem hits harder, the boss's hits only do {MathF.Abs(v) * 100:0}% damage{(v < 0 ? ", broken fists fly back at him" : "")}" },
+                    Values = new[] { 1f, 0.95f, 0.92f }, Show = v => v >= 1 ? "A mini golem walks with you, smashing rocks in the caves and punching bosses in boss fights" : $"Mini golem punches {(v < 0.93f ? "harder and " : "")}more often, boss hits do {(1 - v) * 100:0}% less damage" },
             new() { Id = ItemId.BatPet, Name = "Mini Bat", Slot = Slot.Pet, Icon = "Images/Items/bat_pet", Price = 180, UpgradePrice = 90,
-                    Values = new[] { 1f, 1.4f, 1.8f }, Show = v => v <= 1 ? "A lil bat flies with you and grabs the diamonds for you" : $"Bat flies {(v - 1) * 100:0}% faster and grabs diamonds from further away" },
+                    Values = new[] { 1f, 1.4f, 1.8f }, Show = v => v <= 1 ? "A lil bat flies with you and grabs diamonds for you" : $"Bat flies {(v - 1) * 100:0}% faster and grabs diamonds from further away" },
             new() { Id = ItemId.DragonPet, Name = "Dragon Head", Slot = Slot.Pet, Icon = "Images/Items/dragon_pet", Price = 180, UpgradePrice = 90,
                     Values = new[] { 5f, 4f, 3f }, Show = v => $"A floating dragon skull, heals 1% health every {v:0}s while you're hurt" },
             // Max health, its own spot in the shop (not worn, always on)

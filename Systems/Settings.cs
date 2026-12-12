@@ -12,7 +12,7 @@ namespace Runner_Game
         // Everything back to how a fresh install starts, testing all off (Reset data uses it too)
         public static void Reset()
         {
-            _musicVolume = 1f; SfxVolume = 1f; UiVolume = 1f; ShakeAmount = 1f; Rumble = 1f; HitStop = true; Level = Difficulty.Normal;  // music volume goes in next frame (Music.Update)
+            _musicVolume = 1f; SfxVolume = 1f; UiVolume = 1f; ShakeAmount = 1f; Rumble = 1f; HitStop = true; CalmFlash = false; Level = Difficulty.Normal;  // music volume goes in next frame (Music.Update)
             SmashRingOpacity = 0.25f; SkinFxAmount = 1f; AirHover = false; EquipPrompt = true;
             InfiniteMoney = false; TestStart = 0; Invincible = false; OnlySpawn = Obstacle.Off; CaveEnd = false; PadUi = false; ShowHitboxes = false;
         }
@@ -43,6 +43,9 @@ namespace Runner_Game
 
         // Couple frame freeze on big hits
         public static bool HitStop { get; set; }
+
+        // Reduce flashing: full screen flashes go faint, hit flashes soften and the hurt blink turns into a steady fade
+        public static bool CalmFlash { get; set; }
 
         // Easy / Normal / Hard / Rocky: how much hits hurt. Rocky also speeds the bosses up, packs the caves tighter,
         // and takes away the warnings (! marks, red floor bars, warning sounds) and the smash ring / crouch hint

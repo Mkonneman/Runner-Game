@@ -45,7 +45,7 @@ namespace Runner_Game
 
         // Side: fire bursts across the room at knee height, taking turns from his wall and the other one
         private readonly List<(float Head, float Dir)> _bursts = new();
-        private const float BurstAt = 0.45f, BurstSpeed = 860f, BurstLen = 110f, ShotWarn = 0.35f;
+        private const float BurstAt = 0.45f, BurstSpeed = 560f, BurstLen = 110f, ShotWarn = 0.35f;  // slow enough to jump (or swing at, it breaks)
         private int Bursts => Enraged ? 4 : 3;
         private float BurstTime(int k) => BurstAt + k * 0.8f / Pace;
         private int BurstPipe(int k) => k % 2 == 0 ? _pipe : 7 - _pipe;  // 3 <-> 4
@@ -56,6 +56,17 @@ namespace Runner_Game
         private const float PourWarn = 0.7f, Safe = 170f;  // the last 170 px by the far wall never gets fire
         private float PourTime => MathF.Abs(_pourTo - _pourFrom) / (Enraged ? 280 : 240);  // slower than you run (320), so you can always stay ahead of it
         private float PourLand => MathHelper.Lerp(_pourFrom, _pourTo, MathHelper.Clamp(_pourAge / PourTime, 0, 1));
+        // The beam: out between his teeth along his face, then bending down onto the floor, narrow at his mouth and spreading as it falls
+        private const int PourSegs = 16;
+        private static float PourThick(int k) => 0.55f + 0.45f * k / PourSegs;
+        private Vector2 PourAt(float t)
+        {
+            Vector2 a = Jaws(_face), c = new(PourLand, Floor - 6), b = a + _face * Vector2.Distance(a, c) * 0.3f;
+            float u = 1 - t;
+            return u * u * a + 2 * u * t * b + t * t * c;
+        }
+        // Between his teeth and his jaw (pixel 14,11.5 of the right facing skull at 4x), where his fire comes out
+        private Vector2 Jaws(Vector2 f) => Pos + f * 24 + (f.X >= 0 ? new Vector2(-f.Y, f.X) : new Vector2(f.Y, -f.X)) * 14;
 
         // Snake: his neck stretches out of his pipe into another (phase two: then underground and out of a third into a fourth), then pulls all the way back
         private readonly List<int> _route = new();
@@ -79,6 +90,26 @@ namespace Runner_Game
 
         public Dragon() { Pos = Hole(1); Radius = 30; }
 
+        // Entrance: smoke puffs out of the middle pipe, he rises out of it and roars, then sinks back in when the fight starts
+        private const float EnterRise = 0.4f, EnterRoar = 0.7f, EnterRoarEnd = 1.3f;
+        public override Vector2 Spot => Peek(1);
+        protected override void Entrance(float dt)
+        {
+            bool Hits(float at) => EnterT - dt < at && EnterT >= at;
+            _face = -Vector2.UnitX;  // looking at you over on the left
+            if (EnterT < EnterRise && (int)(EnterT / 0.1f) != (int)((EnterT - dt) / 0.1f))
+                Fx?.Play(SpriteFx.Kind.Dust, Mouth(1) + new Vector2(RandomHelper.NextFloat(-16, 16), -6), 1.6f, new Color(90, 85, 80));  // smoke out the pipe first
+            if (Hits(EnterRise)) { _state = State.Sink; Sfx.Play("golem_rise", 0.5f); }  // out of hiding (Sink pulls him back in once he wakes)
+            if (EnterT < EnterRise) return;
+            Pos = Vector2.Lerp(Hole(1), Peek(1), MathHelper.Clamp((EnterT - EnterRise) / 0.22f, 0, 1));
+            if (Hits(EnterRoar)) { Sfx.Play("golem_roar", 0.8f); Landed?.Invoke(); Rumble.Slam(); }
+            if (EnterT >= EnterRoar && EnterT < EnterRoarEnd)  // roaring: shakes, fire sparks spitting out his mouth
+            {
+                Pos.X += MathF.Sin(Life * 70) * 3;
+                if ((int)(EnterT / 0.08f) != (int)((EnterT - dt) / 0.08f)) Fx?.Play(SpriteFx.Kind.SparkSmall, Jaws(_face) + new Vector2(RandomHelper.NextFloat(-8, 8), RandomHelper.NextFloat(-8, 8)), 1.6f, FireMid);
+            }
+        }
+
         public override bool Hidden => _state is State.Hide or State.Warn;
         public override bool Immune => _state is State.Rise or State.Attack;  // only out of breath can he be hurt
         public override bool Open => _state == State.Tired;
@@ -95,6 +126,12 @@ namespace Runner_Game
             var mouth = Mouth(_pipe);
             float side = MathF.Sign(px - Pos.X) is var s && s != 0 ? s : 1;
             _face = _pipe is 3 or 4 ? Out(_pipe) : new Vector2(side, 0);  // looks at you level (the skull art doesn't tilt well), the wall ones look out across the room
+            if (Pouring)  // tips his head halfway down at where the fire lands, eases in with the warning and back out once it's done
+            {
+                var aim = Vector2.Normalize(new Vector2(PourLand, Floor - 6) - Pos);
+                float tilt = MathHelper.Clamp(MathF.Min(_pourAge + PourWarn / Pace, PourTime + 0.3f - _pourAge) / 0.25f, 0, 1);
+                _face = Vector2.Normalize(new Vector2(aim.X < 0 ? -1 : 1, 0) * (2 - tilt) + aim * tilt);
+            }
             switch (_state)
             {
                 case State.Hide:
@@ -222,7 +259,7 @@ namespace Runner_Game
         // Runs the move, true when it's done
         private bool Attack(float dt)
         {
-            var snout = Pos + _face * 34;
+            var snout = Jaws(_face);
             switch (_move)
             {
                 case Move.Spit:
@@ -282,7 +319,9 @@ namespace Runner_Game
             if (Pouring && _pourAge >= 0 && _pourAge <= PourTime)
             {
                 float land = PourLand, dir = MathF.Sign(_pourTo - _pourFrom);
-                if (Touches(me, land - 26, Floor - 70, 52, 70)) Hit(hurt, "fire", land - dir * 40);  // shoves you on ahead of it
+                bool beam = false;  // the whole beam burns, not just where it hits the floor (same curve and taper it's drawn with)
+                for (int k = 0; k < PourSegs && !beam; k++) beam = TouchesBeam(me, PourAt(k / (float)PourSegs), PourAt((k + 1f) / PourSegs), 10 * PourThick(k));
+                if (beam || Touches(me, land - 26, Floor - 70, 52, 70)) Hit(hurt, "fire", land - dir * 40);  // shoves you on ahead of it
                 if (MathF.Abs(land - _pourTrail) > 45) { _pourTrail = land; _fires.Add((land, 0)); }  // the floor it crossed keeps burning a moment
             }
             if (Snaking && !_snakeHidden && Touches(me, Pos.X - 22, Pos.Y - 22, 44, 44)) Hit(hurt, "bite", Pos.X);  // only his head hurts, the neck's safe
@@ -290,8 +329,15 @@ namespace Runner_Game
         public override void Sweep(Vector2 point, float reach, Action<Vector2> fistBroken, Func<Vector2, float, bool> inSwing = null)
         {
             for (int i = _balls.Count - 1; i >= 0; i--)
-                if (inSwing?.Invoke(_balls[i].Pos, 12) ?? Vector2.Distance(_balls[i].Pos, point) < reach + 12) { fistBroken(_balls[i].Pos); _balls.RemoveAt(i); }
+                if (inSwing?.Invoke(_balls[i].Pos, 12) ?? Vector2.Distance(_balls[i].Pos, point) < reach + 12) { PutOut(_balls[i].Pos, fistBroken); _balls.RemoveAt(i); }
+            for (int i = _bursts.Count - 1; i >= 0; i--)  // a swing anywhere along a burst puts it out
+            {
+                var (head, dir) = _bursts[i];
+                for (float d = 0; d <= BurstLen; d += BurstLen / 2)
+                    if (new Vector2(head - dir * d, WallY) is var at && (inSwing?.Invoke(at, 14) ?? Vector2.Distance(at, point) < reach + 14)) { PutOut(at, fistBroken); _bursts.RemoveAt(i); break; }
+            }
         }
+        private void PutOut(Vector2 at, Action<Vector2> fistBroken) { fistBroken(at); Fx?.Play(SpriteFx.Kind.SparkMedium, at, 1.8f, FireOut); }  // the arena's break (points, thud) plus a fiery pop
         protected override void ClearHazards() { _balls.Clear(); _fires.Clear(); _bursts.Clear(); _pourAge = -9; _extraPipe = -1; }
 
         // ---- Look: rusty iron pipes (art), flames in hot oranges
@@ -303,6 +349,28 @@ namespace Runner_Game
             foreach (var (fx, age) in _fires) Flames(sb, fx, Floor + 2, 1 - age / FireLife, alpha);
 
             for (int p = 0; p < 7; p++) DrawPipe(sb, p, alpha);
+            if (Pouring && _pourAge >= 0 && _pourAge <= PourTime)  // fire breath out between his teeth bending down onto the floor, layered like the golem's laser (under his skull so it comes out from behind his teeth)
+            {
+                float w = MathF.Min(1, _pourAge / 0.08f) * MathF.Min(1, (PourTime - _pourAge + 0.12f) / 0.12f) * (1 + 0.12f * MathF.Sin(Life * 45));  // snaps on, wobbles, thins out at the end
+                var end = PourAt(1);
+                foreach (var (thick, shade) in new[] { (26f, new Color(255, 40, 20, 0) * 0.35f), (14f, new Color(255, 110, 60, 0) * 0.8f), (5f, Color.White) })
+                    for (int k = 0; k < PourSegs; k++)
+                    {
+                        Vector2 from = PourAt(k / (float)PourSegs), d = PourAt((k + 1f) / PourSegs) - from;
+                        sb.Draw(Pixel, from, null, shade * alpha, MathF.Atan2(d.Y, d.X), new Vector2(0, 0.5f), new Vector2(d.Length(), thick * w * PourThick(k)), SpriteEffects.None, 0f);
+                    }
+                if (Glow != null)
+                {
+                    var mid = new Vector2(Glow.Width / 2f, Glow.Height / 2f);
+                    sb.Draw(Glow, PourAt(0), null, new Color(255, 120, 80, 0) * alpha, 0f, mid, 2.4f * w, SpriteEffects.None, 0f);  // mouth flare
+                    sb.Draw(Glow, end, null, new Color(255, 120, 80, 0) * alpha, 0f, mid, 4f * w, SpriteEffects.None, 0f);        // hot spot on the floor
+                }
+                for (int k = 0; k < 5; k++)  // sparks kicking off where it hits
+                {
+                    var sp = end + new Vector2(RandomHelper.NextFloat(-18, 18), RandomHelper.NextFloat(-22, 2));
+                    Box(sb, sp.X, sp.Y, 3, 3, Color.Lerp(Color.White, FireOut, RandomHelper.NextFloat(0, 1)) * alpha);
+                }
+            }
             if (!Hidden)  // him over every pipe, then the front of the pipes he's using over him so he goes in and out of those
             {
                 if (_state is State.Rise or State.Sink) InPipe(sb, () => DrawDragon(sb, alpha * fade));
@@ -311,24 +379,6 @@ namespace Runner_Game
             }
 
             DrawWarnings(sb, alpha);
-            if (Pouring && _pourAge >= 0 && _pourAge <= PourTime)  // the golem's eye laser in red, from his snout down to the floor
-            {
-                float w = MathF.Min(1, _pourAge / 0.08f) * MathF.Min(1, (PourTime - _pourAge + 0.12f) / 0.12f) * (1 + 0.12f * MathF.Sin(Life * 45));  // snaps on, wobbles, thins out at the end
-                Vector2 from = Pos + _face * 34, end = new(PourLand, Floor - 6), d = end - from;
-                foreach (var (thick, shade) in new[] { (26f, new Color(255, 40, 20, 0) * 0.35f), (14f, new Color(255, 110, 60, 0) * 0.8f), (5f, Color.White) })
-                    sb.Draw(Pixel, from, null, shade * alpha, MathF.Atan2(d.Y, d.X), new Vector2(0, 0.5f), new Vector2(d.Length(), thick * w), SpriteEffects.None, 0f);
-                if (Glow != null)
-                {
-                    var mid = new Vector2(Glow.Width / 2f, Glow.Height / 2f);
-                    sb.Draw(Glow, from, null, new Color(255, 120, 80, 0) * alpha, 0f, mid, 3.2f * w, SpriteEffects.None, 0f);  // mouth flare
-                    sb.Draw(Glow, end, null, new Color(255, 120, 80, 0) * alpha, 0f, mid, 4f * w, SpriteEffects.None, 0f);   // hot spot on the floor
-                }
-                for (int k = 0; k < 5; k++)  // sparks kicking off where it hits
-                {
-                    var s = end + new Vector2(RandomHelper.NextFloat(-18, 18), RandomHelper.NextFloat(-22, 2));
-                    Box(sb, s.X, s.Y, 3, 3, Color.Lerp(Color.White, FireOut, RandomHelper.NextFloat(0, 1)) * alpha);
-                }
-            }
             foreach (var (head, dir) in _bursts)
                 for (float d = 0; d < BurstLen; d += 12)  // fat at the front, thin at the tail
                 {
@@ -337,15 +387,28 @@ namespace Runner_Game
                     Circle(sb, at, r, Color.Lerp(FireOut, FireMid, u) * u * alpha);  // fades out toward the tail
                     Circle(sb, at, r * 0.45f, FireCore * u * alpha);
                 }
-            foreach (var (b, v, age) in _balls)
+            foreach (var (b, v, age) in _balls)  // fireball: heat glow, a flame tail licking off the back, a hot core at the front, embers flicking off
             {
-                float r = 12, flick = 1 + 0.12f * MathF.Sin(Life * 40 + b.X), fadeOut = MathHelper.Clamp((BallLife - age) / 0.3f, 0, 1);
-                var back = v == Vector2.Zero ? Vector2.Zero : Vector2.Normalize(v);
-                for (int t = 1; t <= 3; t++) Circle(sb, b - back * t * 9, r * (1 - t * 0.22f), FireOut * (0.5f - t * 0.12f) * fadeOut * alpha);  // short tail
-                Circle(sb, b, (r + 2) * flick, Ink * 0.6f * fadeOut * alpha);
-                Circle(sb, b, r * flick, FireOut * fadeOut * alpha);
-                Circle(sb, b, r * 0.6f, FireMid * fadeOut * alpha);
-                Circle(sb, b - new Vector2(r * 0.15f), r * 0.3f, FireCore * fadeOut * alpha);
+                float a = MathHelper.Clamp((BallLife - age) / 0.3f, 0, 1) * alpha, r = 13 * MathF.Min(1, 0.4f + age / 0.12f);  // puffs up as it comes out, gutters out at the end
+                float flick = 1 + 0.1f * MathF.Sin(Life * 40 + b.X);
+                var back = v == Vector2.Zero ? Vector2.UnitY : -Vector2.Normalize(v);
+                var side = new Vector2(-back.Y, back.X);
+                if (Glow != null) sb.Draw(Glow, b, null, new Color(255, 110, 30, 0) * 0.5f * a, 0f, new Vector2(Glow.Width / 2f, Glow.Height / 2f), r * 5f / Glow.Width, SpriteEffects.None, 0f);  // lights up the cave around it
+                for (int t = 7; t >= 1; t--)  // tail: wobbles, thins and cools from yellow to deep red
+                {
+                    float k = t / 7f;
+                    var at = b + back * t * 6.5f + side * MathF.Sin(Life * 24 - t * 1.2f + b.X * 0.1f) * 4 * k;
+                    Circle(sb, at, r * (1 - k * 0.7f) * flick, Color.Lerp(FireMid, new Color(200, 30, 10), k) * (1 - k * 0.8f) * a);
+                }
+                Circle(sb, b, r * flick, FireOut * a);
+                Circle(sb, b - back * 2, r * 0.72f, FireMid * a);
+                Circle(sb, b - back * 3.5f, r * 0.42f, FireCore * a);  // white hot toward the front
+                for (int e = 0; e < 3; e++)  // embers drifting off behind it
+                {
+                    float ph = (Life * 2.5f + e / 3f + b.X * 0.013f) % 1;
+                    var at = b + back * (r + ph * 30) + side * MathF.Sin(e * 2.1f + Life * 7) * 10 * ph;
+                    Box(sb, at.X - 1, at.Y - 1, 3, 3, Color.Lerp(FireCore, FireOut, ph) * (1 - ph) * a);
+                }
             }
         }
 
@@ -369,7 +432,6 @@ namespace Runner_Game
             var tint = Flash(Color.White) * a;
             bool tired = _state == State.Tired;
             var f = tired && _pipe < 3 ? Vector2.Normalize(_face + new Vector2(0, 0.5f)) : _face;  // droops when tired
-            var up = f.X >= 0 ? new Vector2(f.Y, -f.X) : new Vector2(-f.Y, f.X);  // "up" from his head's point of view
             var neckFrom = Hole(_pipe) - Out(_pipe) * 20;
             var d = Pos - neckFrom;
             float len = d.Length();
@@ -395,7 +457,7 @@ namespace Runner_Game
             bool flip = f.X < 0;  // the skull art faces right
             sb.Draw(Bones, Pos, SkullSrc, tint, flip ? MathF.Atan2(-f.Y, -f.X) : MathF.Atan2(f.Y, f.X), new Vector2(8.5f, 8), BoneScale, flip ? SpriteEffects.FlipHorizontally : SpriteEffects.None, 0f);
             if (tired && (int)(Life * 3) % 2 == 0) Circle(sb, Pos + f * 36 + new Vector2(0, -10 - Life * 30 % 20), 6, Color.Gray * 0.6f * a);  // panting smoke
-            if (_state == State.Attack) Circle(sb, Pos + f * 28 - up * 10, 8 + 3 * MathF.Sin(Life * 30), FireMid * a);   // fire in his jaws
+            if (_state == State.Attack) Circle(sb, Jaws(f), 8 + 3 * MathF.Sin(Life * 30), FireMid * a);   // fire in his jaws
         }
 
         private void DrawPipe(SpriteBatch sb, int p, float alpha)

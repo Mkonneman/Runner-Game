@@ -20,10 +20,10 @@ namespace Runner_Game
         private const int RowIdle = 0, RowGlow = 1, RowShoot = 2, RowArmor = 3, RowPunch = 4, RowLaser = 5, RowWalk = 6, RowDie = 7;
         private const int Cell = 100;
         public const float Scale = 3.5f;
-        public const int MaxHp = 52, RageHp = 24;  // two bars: 28 for the first phase, 24 once he rages
+        public const int MaxHp = 56, RageHp = 24;  // two bars: 32 for the first phase, 24 once he rages
         private const float RoarTime = 2.4f;
         private static readonly float[] RoarStomps = { 0.35f, 1.05f, 1.75f };
-        private static readonly int[] ShieldHp = { 43, 33, 11 };  // bunkers up twice in the first phase, once in the second
+        private static readonly int[] ShieldHp = { 46, 34, 11 };  // bunkers up twice in the first phase, once in the second
 
         // Each phase has its own full bar, and it fills back up while he roars
         public float BarFill => _state == State.Roar ? MathHelper.Clamp((_t - 0.3f) / 1.5f, 0, 1)
@@ -119,9 +119,7 @@ namespace Runner_Game
         private int _shownHp = MaxHp;          // last Hp we burst sparks for
         public Action Landed;                  // he hit the floor after a jump or a pound (the arena shakes the screen)
         public Action<int> Knock;             // his swing landed, push the player this way
-        public bool Mirror;                    // Mirror Helm on, his laser bounces back into him
-        public bool FistsReturn;               // Mini Golem maxed, fists you break fly back into him
-        private readonly List<Vector2> _returning = new();
+        public bool Mirror;                    // Mirror Helm on, his laser bounces off you (it doesn't hurt him)
         public Action Reflected;               // the laser hit the helm and bounced
         public Action Blown;                  // a tornado shoved you
         public Action<Vector2> Popped;         // you broke up a tornado (no rock bits, it's wind)
@@ -130,14 +128,6 @@ namespace Runner_Game
         private readonly List<(float X, int Dir)> _waves = new();
         private const float WaveSpeed = 380f;
         private float _reflectTimer;
-
-        // His own laser bounced off the Mirror Helm: chips him, or just bonks off the shield while he's bunkered
-        private void Reflect()
-        {
-            Reflected?.Invoke();
-            if (Untouchable) { _bonk = 0.25f; Sfx.Play("shield_bonk"); }
-            else if (Hp > 1) { Hp--; _hitFlash = 0.12f; }
-        }
 
         // Winding up an attack (the red ! blinks and his body lights up)
         private bool Telegraphing => _state == State.Windup || (_state == State.Walls && _t < WallSlam) || (_state == State.Spikes && _t < SpikeSlam)
@@ -195,7 +185,7 @@ namespace Runner_Game
         private bool LaserOn => _state == State.Laser && _t > LaserCharge && _t < LaserCharge + LaserTime;
         private bool _laserFromRight;
         private float _laserAngle;
-        private Vector2 Eye => Feet + new Vector2((_faceLeft ? -1.5f : 1.5f) * Scale, -37 * Scale - _hop);  // the cyan crystal, pixel (51,33) of the frame
+        private Vector2 Eye => Feet + new Vector2((_faceLeft ? -1.5f : 1.5f) * Scale, -37 * Scale - _hop - Sky);  // the cyan crystal, pixel (51,33) of the frame
 
         // Falling cave rocks (pos, speed, tint, warning time before it drops, spin)
         private struct Rock { public Vector2 Pos; public float Speed, Warn, Spin; public Color Color; }
@@ -215,7 +205,8 @@ namespace Runner_Game
             _fist = content.Load<Texture2D>("Images/Boss/golem_fist_dark");
         }
 
-        private Vector2 Drawn => Feet - new Vector2(0, _hop);
+        public float Sky;                      // how high he still is, dropping out of the sky in the boss intro (the arena sets it)
+        private Vector2 Drawn => Feet - new Vector2(0, _hop + Sky);
         public BoundingCircle Body => new(Drawn - new Vector2(0, 23 * Scale), 22 * Scale);
         public float Front => Feet.X - 24 * Scale;
 
@@ -247,20 +238,6 @@ namespace Runner_Game
             }
             _shownHp = Hp;
 
-            // Broken fists heading home, a hit when they land (never the last one, like the mirror)
-            for (int i = _returning.Count - 1; i >= 0; i--)
-            {
-                var home = Body.Center - _returning[i];
-                if (home.Length() < Body.Radius || Dying)
-                {
-                    _returning.RemoveAt(i);
-                    if (Dying) continue;
-                    if (Untouchable) { _bonk = 0.25f; Sfx.Play("shield_bonk"); }
-                    else if (Hp > 1) { Hp--; _hitFlash = 0.12f; Sfx.Play("golem_hit", 0.6f); }
-                    continue;
-                }
-                _returning[i] += Vector2.Normalize(home) * 650 * dt;
-            }
             if (Enraged)
             {
                 if (_rageT == 0)  // he snaps: everything out is gone, big stomp, a roar and his bar fills back up
@@ -289,7 +266,7 @@ namespace Runner_Game
                     if (_strolling) X += MathF.Sign(_wanderX - X) * MathHelper.Lerp(110, 170, rage) * dt;
                     _faceLeft = gap < 0;
                     if (lingering && _t > 0.25f) { Go(State.Windup); _closeTime = 0; break; }  // stuck around too long, swipe
-                    if (_t > MathHelper.Lerp(1.1f, 0.45f, rage) * (Enraged ? 0.75f : 1f))  // even less thinking time when raging
+                    if (_t > MathHelper.Lerp(1.1f, 0.45f, rage) * (Enraged ? 0.75f : 0.8f))  // thinks quicker in the first phase too, raging even less
                     {
                         // Shield only when his health drops past 75%, 50% and 25% (once each), otherwise a normal move
                         bool shieldDue = _shields < ShieldHp.Length && Hp <= ShieldHp[_shields];
@@ -421,7 +398,7 @@ namespace Runner_Game
                         if (along > 0 && off < me.Width / 2 + 8)
                         {
                             if (!Mirror) hurt("laser");
-                            else if ((_reflectTimer -= dt) <= 0) { _reflectTimer = 0.3f; Reflect(); }  // bounces back into him
+                            else if ((_reflectTimer -= dt) <= 0) { _reflectTimer = 0.3f; Reflected?.Invoke(); }  // bounces off the helm
                         }
                     }
                     if (_t > LaserCharge + LaserTime + 0.2f) Go(State.Idle);
@@ -534,7 +511,7 @@ namespace Runner_Game
                 if (age > BeamWarn && age < BeamWarn + BeamOn && MathF.Abs(playerX - bx) < 8 + me.Width / 2)
                 {
                     if (!Mirror) hurt("laser");
-                    else if ((_reflectTimer -= dt) <= 0) { _reflectTimer = 0.3f; Reflect(); }
+                    else if ((_reflectTimer -= dt) <= 0) { _reflectTimer = 0.3f; Reflected?.Invoke(); }
                 }
                 if (age > BeamWarn + BeamOn) _beams.RemoveAt(i);
             }
@@ -589,7 +566,7 @@ namespace Runner_Game
         {
             bool In(Vector2 p, float pad) => inSwing?.Invoke(p, pad) ?? Vector2.Distance(p, point) < reach + pad;  // the swing's shape, or a plain circle
             for (int i = _fists.Count - 1; i >= 0; i--)
-                if (In(_fists[i].Pos, 30)) { fistBroken(_fists[i].Pos); if (FistsReturn) _returning.Add(_fists[i].Pos); _fists.RemoveAt(i); }
+                if (In(_fists[i].Pos, 30)) { fistBroken(_fists[i].Pos); _fists.RemoveAt(i); }
             for (int i = _rocks.Count - 1; i >= 0; i--)
                 if (_rocks[i].Warn <= 0 && In(_rocks[i].Pos, RockSize / 2)) { fistBroken(_rocks[i].Pos); _rocks.RemoveAt(i); }
             Sweep(point, reach, fistBroken, inSwing);
@@ -811,8 +788,6 @@ namespace Runner_Game
             foreach (var (p, _) in _fists) Shadow(p.X, p.Y + 20, 70);
             foreach (var (p, v) in _fists)
                 spriteBatch.Draw(_fist, p, null, Color.White * alpha, MathF.Atan2(v.Y, v.X), new Vector2(77, 37), 3f, SpriteEffects.None, 0f);
-            foreach (var p in _returning)  // sent back, warm tint so you can tell they're yours
-                spriteBatch.Draw(_fist, p, null, new Color(255, 215, 150) * alpha, MathF.Atan2(Body.Center.Y - p.Y, Body.Center.X - p.X), new Vector2(77, 37), 3f, SpriteEffects.None, 0f);
 
             // Rocks: the red floor bar + ! where it lands, then the cave rock comes down
             foreach (var r in _rocks)

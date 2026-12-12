@@ -97,6 +97,20 @@ namespace Runner_Game
             return versions;
         }
 
+        // Just one zone's copy (the golem's lair only ever wears the void, making all 7 big copies stalled its first load)
+        private static readonly Dictionary<(Texture2D, int), Texture2D> OneCache = new();
+        public static Texture2D RecolorOne(Texture2D texture, int zone)
+        {
+            if (OneCache.TryGetValue((texture, zone), out var done)) return done;
+            int w = texture.Width;
+            var p = new Color[w * texture.Height];
+            texture.GetData(p);
+            System.Threading.Tasks.Parallel.For(0, texture.Height, y => { for (int i = y * w; i < (y + 1) * w; i++) p[i] = Shade(p[i], Color.White, Zones[zone]); });  // a row per job
+            var copy = new Texture2D(texture.GraphicsDevice, w, texture.Height);
+            copy.SetData(p);
+            return OneCache[(texture, zone)] = copy;
+        }
+
         // The pixels are premultiplied, so undo that, shift the hue, pull toward the zone color, then premultiply again
         private static Color Shade(Color c, Color tint, (float Shift, Color Target, float Mix) zone)
         {

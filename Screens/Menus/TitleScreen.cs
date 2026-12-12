@@ -233,6 +233,12 @@ namespace Runner_Game.Screens
             base.Update(gameTime, otherScreenHasFocus, coveredByOtherScreen);
 
             float dt = (float)gameTime.ElapsedGameTime.TotalSeconds;
+            if (SaveSystem.Fresh && IsActive)  // very first launch, once the logo's done: point them at How to Play
+            {
+                SaveSystem.Fresh = false;
+                SaveSystem.Save();  // only ever asks once
+                ScreenManager.AddScreen(new PromptScreen("New here?", "How to Play shows the controls, caves and bosses", "How to Play", "Not now", () => ScreenManager.AddScreen(new HowToPlayScreen()), () => { }));
+            }
             UpdateLogoBits(dt);
             _blinkTimer += dt;
 
@@ -412,6 +418,10 @@ namespace Runner_Game.Screens
             DrawButton(SettingsButton, "Settings", 3);
             DrawButton(TrophyButton, "Trophies", 4);
             if (Achievements.Has("golem")) DrawButton(EndlessButton, "Endless", 5);
+
+            // Version in the corner so bug reports say which build
+            string version = "v" + Game1.Version; var versionSize = ScreenManager.MenuFont.MeasureString(version) * 0.28f;
+            spriteBatch.DrawString(ScreenManager.MenuFont, version, new Vector2(viewport.Width - versionSize.X - 8, viewport.Height - versionSize.Y - 4), Color.White * 0.5f * UiAlpha, 0f, Vector2.Zero, 0.28f, SpriteEffects.None, 0f);
 
             spriteBatch.End();
         }

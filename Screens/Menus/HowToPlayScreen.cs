@@ -17,7 +17,7 @@ namespace Runner_Game.Screens
         private MouseState _lastMouse;
 
         // Pictures pulled straight from the game art
-        private Texture2D _player, _wallStone, _rock, _spike, _shopIcon, _gem, _dashIcon, _smashIcon, _golem, _golemRage, _boulder, _glow, _icicle, _vines, _mushroom, _bat, _skull, _plantHead, _arrows;
+        private Texture2D _player, _wallStone, _rock, _spike, _dashIcon, _smashIcon, _golem, _golemRage, _boulder, _glow, _icicle, _vines, _mushroom, _bat, _skull, _plantHead, _arrows;
         private static readonly Rectangle SpikeSource = new Rectangle(27, 0, 74, 80); // same crop as the game uses
 
         // Each slide: title, a one line summary under it, then the text
@@ -47,6 +47,9 @@ namespace Runner_Game.Screens
         private static readonly Rectangle Panel = new Rectangle(8, 4, 838, 472);  // same crystal frame as settings
         private static readonly Rectangle BackButton = new Rectangle(492, 400, 120, 40);
         private static readonly Rectangle PictureBox = new Rectangle(296, 118, 230, 262);
+        private static readonly string[] ClimbIcons = { "hammer", "spring_boots", "bubble_shield", "quake_hammer", "rocket_launcher" };  // the shop slide: one real item per rarity color
+        private Texture2D[] _climb;
+        private Gem3D _gem3D;  // shop slide's floating gems
         private const int ListX = 40, ListW = 226, ListY = 70, HeaderH = 24, RowH = 19;
         private const int TextX = 544, LineH = 30, GapH = 12;
         private SpriteFont _listFont;
@@ -89,8 +92,8 @@ namespace Runner_Game.Screens
             _wallStone = content.Load<Texture2D>("Images/Gameplay/wall_stone");
             _rock = content.Load<Texture2D>("Images/Gameplay/spike_rock");
             _spike = content.Load<Texture2D>("Images/Gameplay/stalactite");
-            _shopIcon = content.Load<Texture2D>("Images/Menu/shop_icon");
-            _gem = content.Load<Texture2D>("Images/Shop/gem");
+            _climb = Array.ConvertAll(ClimbIcons, n => content.Load<Texture2D>("Images/Items/" + n));
+            _gem3D = new Gem3D(ScreenManager.GraphicsDevice);
             _glow = content.Load<Texture2D>("Images/Particles/particle");
             _dashIcon = content.Load<Texture2D>("Images/HUD/CooldownShiftButton");
             _smashIcon = content.Load<Texture2D>("Images/HUD/SmashCooldownButton");
@@ -295,16 +298,28 @@ namespace Runner_Game.Screens
                     break;
                 }
                 case "The Shop":
-                    // The shop icon, bobbing, with a couple of gems floating around it
-                    float bob = MathF.Sin(_time * 2.5f) * 5;
-                    spriteBatch.Draw(_glow, center + new Vector2(0, bob - 10), null, new Color(80, 220, 255) * 0.3f * TransitionAlpha, 0f, new Vector2(_glow.Width / 2f, _glow.Height / 2f), 200f / _glow.Width, SpriteEffects.None, 0f);
-                    spriteBatch.Draw(_shopIcon, center + new Vector2(0, bob - 10), null, fade, 0f, new Vector2(_shopIcon.Width / 2f, _shopIcon.Height / 2f), 4f, SpriteEffects.None, 0f);
-                    for (int k = 0; k < 3; k++)
+                {
+                    // Real shop items climbing the rarity colors, a gray hammer zigzagging up to a red legendary, gems floating in the gaps
+                    Vector2 Step(int k) => center + (k == 4 ? new Vector2(0, -88) : new Vector2(k % 2 == 0 ? -55 : 55, 95 - k * 45));
+                    for (int k = 0; k < 4; k++)  // faint path up between them
                     {
-                        float a = _time * 1.5f + k * MathHelper.TwoPi / 3;
-                        spriteBatch.Draw(_gem, center + new Vector2(MathF.Cos(a) * 90, MathF.Sin(a) * 30 + 70), null, fade, 0f, new Vector2(16), 0.8f, SpriteEffects.None, 0f);
+                        Vector2 from = Step(k), d = Step(k + 1) - from;
+                        spriteBatch.Draw(_pixel, from, null, Color.White * 0.12f * TransitionAlpha, MathF.Atan2(d.Y, d.X), new Vector2(0, 0.5f), new Vector2(d.Length(), 2), SpriteEffects.None, 0f);
                     }
+                    for (int k = 0; k < _climb.Length; k++)
+                    {
+                        var at = Step(k) + new Vector2(0, MathF.Sin(_time * 2.5f + k) * 4);
+                        var box = new Rectangle((int)at.X - 24, (int)at.Y - 24, 48, 48);
+                        Rarity.DrawGlow(spriteBatch, box, Rarity.Colors[k], TransitionAlpha);
+                        if (k == 4) Rarity.DrawSparks(spriteBatch, box, Rarity.Colors[k], TransitionAlpha);  // legendary twinkles
+                        spriteBatch.Draw(_climb[k], box, fade);
+                    }
+                    spriteBatch.End();  // 3D gems go between batches
+                    foreach (var (gx, gy, seed) in new[] { (55f, 95f, 0f), (-55f, -40f, 2f) })
+                        _gem3D.Draw(center + new Vector2(gx, gy + MathF.Sin(_time * 2f + seed) * 6), 12, _time * 2f + seed, Matrix.Identity, TransitionAlpha);
+                    spriteBatch.Begin(samplerState: SamplerState.PointClamp);
                     break;
+                }
                 case "Gear & Skins":
                     // Him in your skin, with a few sparkles circling
                     int f9 = (int)(_time / 0.08f) % 8;

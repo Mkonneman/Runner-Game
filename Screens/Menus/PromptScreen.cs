@@ -49,6 +49,7 @@ namespace Runner_Game.Screens
             bool moved = mouse.Position != _lastMouse.Position;
             _lastMouse = mouse;
             bool choose = input.IsNewKeyPress(Keys.Enter);
+            if (input.IsNewKeyPress(Keys.Escape)) { _choice = 1; choose = true; }  // Esc / B = the no button
             for (int b = 0; b < ButtonCount; b++)
                 if (Button(b).Contains(mouse.Position)) { if (moved || click) _choice = b; if (click) choose = true; }
             if (_choice != was) Sfx.UiMove();
@@ -65,6 +66,9 @@ namespace Runner_Game.Screens
             var viewport = ScreenManager.GraphicsDevice.Viewport;
             spriteBatch.Begin(samplerState: SamplerState.PointClamp);
             spriteBatch.Draw(_pixel, new Rectangle(0, 0, viewport.Width, viewport.Height), Color.Black * 0.6f * TransitionAlpha);
+            // Its own crystal panel so it stands apart from the menu behind (wide enough for long item names)
+            int w = (int)Math.Clamp(ScreenManager.BigFont.MeasureString(_title).X * 0.5f + 70, 470, viewport.Width - 20), bottom = ButtonCount == 3 ? 384 : 330;
+            Hud.Frame(spriteBatch, new Rectangle(viewport.Width / 2 - w / 2, 74, w, bottom - 74), 18, Color.White * TransitionAlpha);
             DrawCentered(_title, 105, Color.OrangeRed, 0.5f, ScreenManager.BigFont);
             var font = ScreenManager.Game.Content.Load<SpriteFont>("Fonts/SettingsFont");  // Pixellari, reads cleaner than the body font here (content caches it)
             DrawCentered(_line, 180, Color.White, 0.46f, font);

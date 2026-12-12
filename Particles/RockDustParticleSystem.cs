@@ -10,6 +10,7 @@ namespace Runner_Game
         // Color for the particles currently being added
         private Color _tint = Color.White;
         public float Size = 1f;  // smaller for the hover boot sparks
+        private Vector2 _push;   // extra fling for big clouds, slows to a stop by the end of its life
 
         public RockDustParticleSystem(Game game) : base(game, 400) { }
 
@@ -32,14 +33,28 @@ namespace Runner_Game
             AddParticles(where);
         }
 
+        /// <summary>
+        /// A big cloud flung out from one spot (boss entrances): bigger puffs thrown out up to fling, slowing to a hang
+        /// </summary>
+        public void Cloud(Vector2 where, Color tint, int puffs, float spread, Vector2 fling, float size = 2f)
+        {
+            float keep = Size; Size = size; _tint = tint;
+            for (int k = 0; k < puffs; k++)
+            {
+                _push = new Vector2(RandomHelper.NextFloat(-fling.X, fling.X), -RandomHelper.NextFloat(fling.Y * 0.3f, fling.Y));
+                AddParticles(where + new Vector2(RandomHelper.NextFloat(-spread, spread), 0));
+            }
+            _push = Vector2.Zero; Size = keep;
+        }
+
         protected override void InitializeParticle(Particle p, Vector2 where)
         {
             // Rocks fall down, so their dust drifts slightly up and spreads
             var offset = new Vector2(RandomHelper.NextFloat(-20, 20), RandomHelper.NextFloat(-6, 6));
-            var velocity = new Vector2(RandomHelper.NextFloat(-25, 25), RandomHelper.NextFloat(-60, -20));
+            var velocity = new Vector2(RandomHelper.NextFloat(-25, 25), RandomHelper.NextFloat(-60, -20)) + _push;
 
-            p.Initialize(where + offset, velocity, Vector2.Zero, _tint,
-                lifetime: RandomHelper.NextFloat(0.5f, 0.8f),
+            p.Initialize(where + offset, velocity, -_push / 1.6f, _tint,
+                lifetime: RandomHelper.NextFloat(0.5f, 0.8f) * (_push == Vector2.Zero ? 1 : 2),  // clouds hang around longer
                 scale: RandomHelper.NextFloat(2.5f, 4.0f) * Size,
                 rotation: RandomHelper.NextFloat(0, MathHelper.TwoPi),
                 angularVelocity: RandomHelper.NextFloat(-2f, 2f));

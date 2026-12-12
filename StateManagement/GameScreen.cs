@@ -78,6 +78,9 @@ namespace Runner_Game.StateManagement
         /// </summary>
         public virtual void Deactivate() { }
 
+        // The game window lost focus while this screen was on top (the runs pause themselves)
+        public virtual void FocusLost() { }
+
         /// <summary>
         /// Unloads content for the screen. Called when the screen is removed from the screen manager
         /// </summary>

@@ -165,7 +165,7 @@ namespace Runner_Game.Screens
 
             sb.Begin();
             float flash = t >= THit ? 0.85f * (1 - Span(t, THit, THit + 0.3f)) : 0;
-            if (flash > 0) sb.Draw(_pixel, new Rectangle(0, 0, 854, 480), Color.White * flash);
+            if (flash > 0) sb.Draw(_pixel, new Rectangle(0, 0, 854, 480), Color.White * flash * (Settings.CalmFlash ? 0.2f : 1f));  // reduce flashing: faint
             float fade = Math.Max(Span(t, TFade, Length), 1 - TransitionAlpha);  // also covers a skip
             if (fade > 0) sb.Draw(_pixel, new Rectangle(0, 0, 854, 480), Color.Black * fade);
             sb.End();

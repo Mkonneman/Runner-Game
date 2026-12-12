@@ -86,6 +86,13 @@ namespace Runner_Game.StateManagement
             }
         }
 
+        // Window lost focus: tells the screen on top
+        public void FocusLost()
+        {
+            for (int i = _screens.Count - 1; i >= 0; i--)
+                if (_screens[i].ScreenState is ScreenState.TransitionOn or ScreenState.Active) { _screens[i].FocusLost(); return; }
+        }
+
         /// <summary>
         /// Updates all screens managed by the ScreenManager
         /// </summary>
@@ -137,8 +144,10 @@ namespace Runner_Game.StateManagement
             {
                 if (screen.ScreenState == ScreenState.Hidden) continue;
 
+                Screens.MenuButton.Live = screen.IsActive;  // only the screen in focus bounces its buttons
                 screen.Draw(gameTime);
             }
+            Screens.MenuButton.Live = true;
 
             // Achievement banner sits above everything
             if (_bannerPixel == null) { _bannerPixel = new Texture2D(GraphicsDevice, 1, 1); _bannerPixel.SetData(new[] { Color.White }); Achievements.Cup = Game.Content.Load<Texture2D>("Images/Menu/trophy"); }

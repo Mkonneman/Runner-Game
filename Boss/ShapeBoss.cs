@@ -43,12 +43,14 @@ namespace Runner_Game
         public Action Landed;                                    // big thud (the arena shakes)
         public Action<float> Knock;                              // shoves you away from this x if the hit landed (same shove as the golem's)
         public SpriteFx Fx;                                      // the arena's effects (cave pit ice, rock spikes)
+        public RockDustParticleSystem Dust;                      // the arena's rock dust (big clouds in the entrances)
         public Texture2D Icicle;                                 // the caves' icicle art (the bat's ceiling)
         protected virtual float DamageScale => 1f;               // how much of a hit counts right now (the bat up high only takes half)
         private float _chip;                                      // leftover bits of part hits, they add up into whole ones
         protected float T, HitFlash, Bonk, Life, RageT, DieT = -1;
         protected bool Awake;
-        protected float Pace => (Enraged ? 1.35f : 1f) * (Settings.Rocky ? 1.25f : 1f);  // raging (or Rocky), everything comes quicker
+        protected virtual float CalmPace => 1f;                  // first phase speed (the plant's a bit quicker)
+        protected float Pace => (Enraged ? 1.35f : CalmPace) * (Settings.Rocky ? 1.25f : 1f);  // raging (or Rocky), everything comes quicker
         private static Texture2D _disc;
 
         protected ShapeBoss() => Hp = MaxHp;
@@ -57,7 +59,7 @@ namespace Runner_Game
         // Two bars like the golem: half his health each, the first can't spill into the second, and he roars in between
         private const float RoarTime = 2.4f;
         private static readonly float[] RoarStomps = { 0.35f, 1.05f, 1.75f };
-        private int PhaseHp => MaxHp / 2;
+        protected virtual int PhaseHp => MaxHp / 2;  // the second bar's size (the plant's first bar is bigger)
         private float _roarT = -1;  // -1 = not roaring
         public bool Roaring => _roarT >= 0;
         public float BarFill => Roaring ? MathHelper.Clamp((_roarT - 0.3f) / 1.5f, 0, 1) : Hp > PhaseHp ? (Hp - PhaseHp) / (float)(MaxHp - PhaseHp) : Hp / (float)PhaseHp;
@@ -67,8 +69,13 @@ namespace Runner_Game
         public virtual bool Hidden => false;
         public bool Dying => DieT >= 0;
         public bool Dead => DieT > 1.4f;
-        public bool Enraged => Awake && Hp <= MaxHp / 2;
+        public bool Enraged => Awake && Hp <= PhaseHp;
         public void Wake() => Awake = true;
+        // Its entrance while the arena's intro plays, before it wakes up
+        protected float EnterT = -1;  // seconds into it, -1 = hasn't started
+        public void Enter() => EnterT = 0;
+        protected virtual void Entrance(float dt) { }
+        public virtual Vector2 Spot => Pos;  // where it ends up after the entrance (the intro's camera pushes in on it)
 
         public int Smash(Vector2 point, float reach, int damage, Action<Vector2> fistBroken, Func<Vector2, float, bool> inSwing = null)
         {
@@ -101,7 +108,7 @@ namespace Runner_Game
             }
             _shownHp = Hp;
             if (Dying) { DieT += dt; return; }
-            if (!Awake) return;
+            if (!Awake) { if (EnterT >= 0) { EnterT += dt; Entrance(dt); } return; }
             if (Enraged)
             {
                 if (RageT == 0) { Sfx.Play("boss_rage", 0.85f, 0f); _roarT = 0; ClearHazards(); }  // snaps at half health: roars while the bar fills back up
@@ -136,7 +143,7 @@ namespace Runner_Game
         public virtual bool DrawIcon(SpriteBatch sb, Vector2 at, float alpha) => false;
 
         // ---- drawing helpers (flash tint, boxes, circles, spikes, lines)
-        protected Color Flash(Color c) => HitFlash > 0 ? new Color(255, 150, 150) : Bonk > 0 ? Color.White : Enraged ? Color.Lerp(c, Color.Red, 0.25f + 0.1f * MathF.Sin(Life * 8)) : c;
+        protected Color Flash(Color c) => HitFlash > 0 ? new Color(255, 150, 150) : Bonk > 0 ? (Settings.CalmFlash ? Color.Lerp(c, Color.White, 0.4f) : Color.White) : Enraged ? Color.Lerp(c, Color.Red, 0.25f + 0.1f * MathF.Sin(Life * 8)) : c;
         protected void Box(SpriteBatch sb, float x, float y, float w, float h, Color c) => sb.Draw(Pixel, new Rectangle((int)x, (int)y, (int)MathF.Max(1, w), (int)MathF.Max(1, h)), c);
         protected void Circle(SpriteBatch sb, Vector2 center, float r, Color c)
         {
@@ -183,5 +190,16 @@ namespace Runner_Game
             sb.Draw(Pixel, a, null, c, MathF.Atan2(d.Y, d.X), new Vector2(0, 0.5f), new Vector2(d.Length() + thick * 0.5f, thick), SpriteEffects.None, 0f);
         }
         protected static bool Touches(BoundingRectangle me, float x, float y, float w, float h) => me.CollidesWith(new BoundingRectangle(x, y, w, h));
+        // A beam from a to b, half = how far it reaches either side of its middle line, checked every few px along it
+        protected static bool TouchesBeam(BoundingRectangle me, Vector2 a, Vector2 b, float half)
+        {
+            float len = Vector2.Distance(a, b);
+            for (float s = 0; s <= len; s += 6)
+            {
+                var p = Vector2.Lerp(a, b, len > 0 ? s / len : 0);
+                if (p.X > me.Left - half && p.X < me.Right + half && p.Y > me.Top - half && p.Y < me.Top + me.Height + half) return true;
+            }
+            return false;
+        }
     }
 }

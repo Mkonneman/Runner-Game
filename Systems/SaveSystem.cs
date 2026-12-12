@@ -20,6 +20,7 @@ namespace Runner_Game
         public float ShakeAmount { get; set; } = 1f;
         public float Rumble { get; set; } = 1f;
         public bool HitStop { get; set; } = true;
+        public bool CalmFlash { get; set; }
         public int BestScore { get; set; }
         public int[] TopScores { get; set; }
         public int[] TopMeters { get; set; }
@@ -63,6 +64,7 @@ namespace Runner_Game
                 ShakeAmount = Settings.ShakeAmount,
                 Rumble = Settings.Rumble,
                 HitStop = Settings.HitStop,
+                CalmFlash = Settings.CalmFlash,
                 BestScore = RunStats.Best,
                 TopScores = RunStats.TopScores,
                 TopMeters = RunStats.TopMeters,
@@ -92,11 +94,14 @@ namespace Runner_Game
         /// <summary>
         /// Loads the save file if there is one, a missing or broken file just starts fresh
         /// </summary>
+        public static bool Fresh;  // no save yet = first launch (the title offers How to Play)
+
         public static void Load()
         {
             try
             {
-                if (!File.Exists(SavePath)) return;
+                Fresh = !File.Exists(SavePath);
+                if (Fresh) return;
                 var data = JsonSerializer.Deserialize<SaveData>(File.ReadAllText(SavePath));
                 if (data == null) return;
 
@@ -108,6 +113,7 @@ namespace Runner_Game
                 Settings.ShakeAmount = Math.Clamp(data.ShakeAmount, 0, 1);
                 Settings.Rumble = Math.Clamp(data.Rumble, 0, 1);
                 Settings.HitStop = data.HitStop;
+                Settings.CalmFlash = data.CalmFlash;
                 RunStats.Best = Math.Max(0, data.BestScore);
                 RunStats.TopScores = data.TopScores ?? (RunStats.Best > 0 ? new[] { RunStats.Best } : Array.Empty<int>());  // older saves only had the best
                 RunStats.TopMeters = data.TopMeters ?? Array.Empty<int>();

@@ -85,6 +85,15 @@ namespace Runner_Game
 
         public void Draw(Vector2 at, float size, float spin, Matrix shake, float alpha) => Draw(at, size, spin, shake, alpha, DepthStencilState.Default);
 
+        // Same gem in another color (the shop's level gems wear their rarity color)
+        public void Draw(Vector2 at, float size, float spin, Color tint, float alpha)
+        {
+            var (diffuse, emissive) = (_effect.DiffuseColor, _effect.EmissiveColor);
+            _effect.DiffuseColor = tint.ToVector3(); _effect.EmissiveColor = tint.ToVector3() * 0.3f;
+            Draw(at, size, spin, Matrix.Identity, alpha, DepthStencilState.Default);
+            _effect.DiffuseColor = diffuse; _effect.EmissiveColor = emissive;
+        }
+
         private void Draw(Vector2 at, float size, float spin, Matrix shake, float alpha, DepthStencilState depth)
         {
             _graphics.DepthStencilState = depth;

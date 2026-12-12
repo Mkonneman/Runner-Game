@@ -40,12 +40,12 @@ namespace Runner_Game.Screens
             "That run was a little rocky.",
             "Looks like you took that for granite.",
             "Don't take it for granite, try again!",
-            "You got stoned. By a rock.",
+            "Rock beats runner. Every time.",
             "Ouch. That one really rocked you.",
             "Pebble-y should have dodged that.",
             "Sedimentary, my dear runner.",
-            "You and that rock just didn't click... it clicked you.",
-            "Whole lotta boulder than you expected.",
+            "That rock had your number.",
+            "That rock was boulder than you.",
             "That was a slate-ly bad dodge.",
             "Shale we try that again?",
             "You're making me quarry about you.",
@@ -156,7 +156,7 @@ namespace Runner_Game.Screens
             "Into the abyss. It says hi.",
             "Bottomless pit. Bottomless regret.",
             "Gap-ped out.",
-            "Well well well. Mostly well.",
+            "That gap was a bit of a stretch.",
             "You've fallen and you can't get up.",
             "Ground control to runner...",
             "Jumped to conclusions. Not across the gap.",
@@ -166,7 +166,7 @@ namespace Runner_Game.Screens
         private static readonly string[] SpikePuns =
         {
             "Get the point?",
-            "Crystal clear mistake.",
+            "Right in the sole.",
             "That was a sharp decision.",
             "That's a pointed reminder.",
             "Spiked your chances.",
@@ -247,28 +247,58 @@ namespace Runner_Game.Screens
             "Spore-adic jumping.",
         };
 
-        // Golem punches, stomps and thrown rocks
+        // The bat: swoops, frost breath, gusts and its pits
         private static readonly string[] BatPuns =
         {
             "That bat really swooped you off your feet.",
             "Bat-tered and bruised.",
-            "Went down without a fight. Bat luck.",
-            "Ice to meet you. Bye.",
+            "Bat luck.",
+            "Fangs for playing.",
+            "You got winged.",
+            "Echo-located. Then eliminated.",
+            "Frostbitten. By a bat.",
+            "Screeched to a halt.",
+            "You went a little batty.",
+            "Hang in there. Upside down, ideally.",
+            "Gone with the wind. The bat's wind.",
+            "Wing and a miss.",
         };
+
+        // The dragon skull: fireballs, the fire pour and the bursts out of the pipes
         private static readonly string[] DragonPuns =
         {
             "You got fired.",
             "Pipe down, it's over.",
             "Well done. Like, extra well done.",
             "That was a hot mess.",
+            "Toast.",
+            "Burnt out.",
+            "You got roasted. Literally.",
+            "No bones about it, you got cooked.",
+            "Too hot to handle.",
+            "That fireball had your name on it.",
+            "Pipe dreams: over.",
+            "Flame on. You off.",
         };
+
+        // The plant: bites, thorns and vines
         private static readonly string[] PlantPuns =
         {
             "Leaf it to the professionals.",
             "You've been weeded out.",
-            "Rooted to the spot.",
             "Stem-ply outplayed.",
+            "Nipped in the bud.",
+            "Snapped up.",
+            "That flower had a bite to it.",
+            "A thorn in your side. And everywhere else.",
+            "The root of the problem was you.",
+            "Chewed up and spat out.",
+            "Photosynthesis: complete. Run: not.",
+            "Pushing up daisies. Literally.",
+            "Petal to the metal, straight into its mouth.",
         };
+
+        // The golem: punches, stomps and thrown rocks
         private static readonly string[] GolemPuns =
         {
             "Golem-ed over.",

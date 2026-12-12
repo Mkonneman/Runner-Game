@@ -17,10 +17,9 @@ namespace Runner_Game.Screens
         // Art for the shop
         private Texture2D _background;
         private Texture2D _merchant;
-        private Texture2D _gem;
-        private Texture2D _gemGray;  // upgrade card: grey gem to tint per level
         private Texture2D _card;     // crystal card behind each item
         private Gem3D _gem3D;        // the spinning diamond from the caves, next to your gem count
+        private readonly System.Collections.Generic.List<(Vector2 At, float Size, Color Tint, float Alpha)> _levelGems = new();  // upgrade card gems, 3D so drawn after the batch
         private Texture2D _button;
         private Texture2D _rockButton;  // Back gets the main menu rock
         private SpriteFont _backFont, _tabFont;   // the original Pixellari, and bold Arial for the tabs
@@ -87,14 +86,8 @@ namespace Runner_Game.Screens
             _merchant = content.Load<Texture2D>("Images/Shop/merchant");
             _shopMusic = content.Load<Song>("Audio/Music/dust_groove");  // same groove as pause and death
             _buySound = content.Load<SoundEffect>("Audio/Sfx/buy");
-            _gem = content.Load<Texture2D>("Images/Shop/gem");
             _card = content.Load<Texture2D>("Images/Shop/item_card");
             _gem3D = new Gem3D(ScreenManager.GraphicsDevice);
-            var gemPixels = new Color[_gem.Width * _gem.Height];  // grey copy of the gem so each level can tint it its rarity color
-            _gem.GetData(gemPixels);
-            for (int i = 0; i < gemPixels.Length; i++) { var c = gemPixels[i]; byte v = (byte)Math.Min(255, (c.R + c.G + c.B) / 3 * 1.4f); gemPixels[i] = new Color(v * c.A / 255, v * c.A / 255, v * c.A / 255, c.A); }
-            _gemGray = new Texture2D(ScreenManager.GraphicsDevice, _gem.Width, _gem.Height);
-            _gemGray.SetData(gemPixels);
             _button = content.Load<Texture2D>("Images/Menu/button");
             _rockButton = content.Load<Texture2D>("Images/Menu/title_button");
             _backFont = content.Load<SpriteFont>("Fonts/SettingsFont");
@@ -427,15 +420,17 @@ namespace Runner_Game.Screens
             bool compare = Keyboard.GetState().IsKeyDown(Keys.Tab) || GamePad.GetState(PlayerIndex.One).Triggers.Left > 0.5f;
             int shown = -1;
             for (int i = 0; i < items.Length; i++)
-                if (Showing(i) && PanelRectangle(i).Contains(mouse)) { shown = i; break; }
+                if (IsActive && Showing(i) && PanelRectangle(i).Contains(mouse)) { shown = i; break; }  // not while a popup is over the shop
             bool padPick = Controls.UsingPad && _row >= 0 && _row < ItemRows && SelectedIndex >= 0 && SelectedIndex < items.Length && Showing(SelectedIndex);
             if (padPick) Hud.Key(spriteBatch, font, "RT", new Vector2(PanelRectangle(SelectedIndex).Right - 14, PanelRectangle(SelectedIndex).Y + 10), TransitionAlpha);
             if (padPick && GamePad.GetState(PlayerIndex.One).Triggers.Right > 0.5f) { shown = SelectedIndex; mouse = PanelRectangle(shown).Center; }
             if (shown < 0 && compare && _row >= 0 && _row < ItemRows && SelectedIndex >= 0 && SelectedIndex < items.Length) { shown = SelectedIndex; mouse = PanelRectangle(shown).Center; }
             if (shown >= 0) DrawUpgradePath(items[shown], mouse, compare);
-            else if (HealthButton.Contains(mouse) || compare && _row == ButtonRow && _col == 0) DrawUpgradePath(Health, new Point(HealthButton.Contains(mouse) ? mouse.X : HealthButton.Center.X, HealthButton.Top), compare);  // from the card's top edge so it pops up above it
+            else if (IsActive && HealthButton.Contains(mouse) || compare && _row == ButtonRow && _col == 0) DrawUpgradePath(Health, new Point(HealthButton.Contains(mouse) ? mouse.X : HealthButton.Center.X, HealthButton.Top), compare);  // from the card's top edge so it pops up above it
 
             spriteBatch.End();
+            foreach (var g in _levelGems) _gem3D.Draw(g.At, g.Size, _time * 2f, g.Tint, g.Alpha);
+            _levelGems.Clear();
         }
 
         // Upgrade card: crystal frame, the item's icon and name, a row of gems (one per level, lit up to where you are),
@@ -507,8 +502,7 @@ namespace Runner_Game.Screens
                     bool owned = l < level, next = l == level, pulse = l == Math.Min(level, item.MaxLevel - 1);  // maxed, the last gem keeps pulsing
                     float size = 18 * (pulse ? 1f + 0.12f * MathF.Sin(time * 6) : 1f);
                     if (owned) sb.Draw(_glow, at, null, color * 0.5f * TransitionAlpha, 0f, new Vector2(_glow.Width / 2f, _glow.Height / 2f), 26f / _glow.Width, SpriteEffects.None, 0f);
-                    var tint = owned ? color : next ? color * 0.55f : new Color(60, 60, 70);
-                    sb.Draw(_gemGray, at, null, tint * TransitionAlpha, 0f, new Vector2(_gemGray.Width / 2f, _gemGray.Height / 2f), size / _gemGray.Width, SpriteEffects.None, 0f);
+                    _levelGems.Add((at, size / 2, owned || next ? color : new Color(60, 60, 70), (next ? 0.55f : 1f) * TransitionAlpha));
                 }
                 y += TrackH;
             }

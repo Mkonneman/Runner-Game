@@ -17,28 +17,33 @@ namespace Runner_Game.Screens
         private SoundEffect _testSound;   // plays when the sound effect volume changes so you can hear it
 
         // 3 columns: sound, gameplay, testing. Rows are numbered straight through, then Controls / Reset side by side and Back / Play logo under them
-        private static readonly string[] Labels = { "Music", "Sound effects", "UI sounds", "Screen shake", "Rumble", "Hit stop", "Smash ring", "Skin effects", "Infinite money", "Start at", "Hitboxes", "Equip popup", "Invincible", "Only spawn", "Xbox buttons", "Start at end", "Difficulty" };
+        private static readonly string[] Labels = { "Music", "Sound effects", "UI sounds", "Screen shake", "Rumble", "Hit stop", "Smash ring", "Skin effects", "Infinite money", "Start at", "Hitboxes", "Equip popup", "Invincible", "Only spawn", "Xbox buttons", "Start at end", "Difficulty", "Reduce flashing" };
         private static readonly string[] ColumnNames = { "Sound", "Gameplay", "Testing" };
-        private static readonly int[][] Columns = { new[] { 0, 1, 2 }, new[] { 16, 3, 4, 5, 6, 7, 11 }, new[] { 8, 9, 15, 10, 12, 13, 14 } };
+        // Testing is a folder: shut it's just its header (TestingRow) so players don't poke at it, open it shows the rows under the header
+        private static readonly int[][] OpenColumns = { new[] { 0, 1, 2 }, new[] { 16, 3, 4, 5, 17, 6, 7, 11 }, new[] { TestingRow, 8, 9, 15, 10, 12, 13, 14 } };
+        private static readonly int[][] ShutColumns = { OpenColumns[0], OpenColumns[1], new[] { TestingRow } };
+        private static bool _testingOpen;  // stays open till the game closes
+        private static int[][] Columns => _testingOpen ? OpenColumns : ShutColumns;
         private static readonly Rectangle Panel = new Rectangle(8, 4, 838, 472);  // crystal frame over the whole screen
-        private const int ColumnX = 49, ColumnWidth = 244, ColumnGap = 256, RowY = 112, RowSpacing = 33;  // 7 rows in the gameplay and testing columns, inside the frame
+        private const int ColumnX = 49, ColumnWidth = 244, ColumnGap = 256, RowY = 112, RowSpacing = 29;  // 8 rows in the gameplay column (7 under testing's header), inside the frame
         private static readonly Rectangle ControlsButton = new Rectangle(355, 342, 190, 38);  // under the gameplay / testing columns, the mini cave has the left side
         private static readonly Rectangle ResetButton = new Rectangle(565, 342, 190, 38);
         private static readonly Rectangle BackButton = new Rectangle(425, 386, 120, 38);  // Back / Play logo side by side under Controls / Reset
         private static readonly Rectangle LogoButton = new Rectangle(565, 386, 120, 38);  // testing: plays the studio logo again
         private static int ColumnOf(int row) => Array.FindIndex(Columns, c => Array.IndexOf(c, row) >= 0);
         private static int SpotInColumn(int row) => Array.IndexOf(Columns[ColumnOf(row)], row);
-        private const int ControlsRow = 17;
-        private const int ResetRow = 18;
-        private const int BackRow = 19;
-        private const int LogoRow = 20;
+        private const int TestingRow = 18;
+        private const int ControlsRow = 19;
+        private const int ResetRow = 20;
+        private const int BackRow = 21;
+        private const int LogoRow = 22;
         private int _selected;
         private bool _confirmReset;   // Reset needs a second press so you dont wipe everything by accident
         private string _message = "";
         private MouseState _lastMouse;
 
         // Each row gets its own control: volumes and amounts are sliders, on / off is a switch, pick-one-of-many is a drop down
-        private static readonly int[] Toggles = { 5, 8, 10, 11, 12, 14, 15 };
+        private static readonly int[] Toggles = { 5, 8, 10, 11, 12, 14, 15, 17 };
         private static readonly int[] Lists = { 9, 13, 16 };
         private static bool IsToggle(int row) => Array.IndexOf(Toggles, row) >= 0;
         private static bool IsList(int row) => Array.IndexOf(Lists, row) >= 0;  // the rest are sliders
@@ -212,23 +217,23 @@ namespace Runner_Game.Screens
             if (input.IsNewKeyPress(Keys.Up) || input.IsNewKeyPress(Keys.W))
                 _selected = _selected == BackRow ? ControlsRow : _selected == LogoRow ? ResetRow : _selected == ControlsRow ? Columns[1][^1] : _selected == ResetRow ? Columns[2][^1] : SpotInColumn(_selected) > 0 ? Columns[ColumnOf(_selected)][SpotInColumn(_selected) - 1] : _selected;
             else if (input.IsNewKeyPress(Keys.Down) || input.IsNewKeyPress(Keys.S))
-                _selected = _selected == ControlsRow ? BackRow : _selected == ResetRow ? LogoRow : _selected >= BackRow ? _selected : _selected != Columns[ColumnOf(_selected)][^1] ? Columns[ColumnOf(_selected)][SpotInColumn(_selected) + 1] : ColumnOf(_selected) == 2 ? ResetRow : ControlsRow;
+                _selected = _selected == ControlsRow ? BackRow : _selected == ResetRow ? (_testingOpen ? LogoRow : BackRow) : _selected >= BackRow ? _selected : _selected != Columns[ColumnOf(_selected)][^1] ? Columns[ColumnOf(_selected)][SpotInColumn(_selected) + 1] : ColumnOf(_selected) == 2 ? ResetRow : ControlsRow;
             bool left = input.IsNewKeyPress(Keys.Left) || input.IsNewKeyPress(Keys.A);
             bool right = input.IsNewKeyPress(Keys.Right) || input.IsNewKeyPress(Keys.D);
             // Keyboard arrows change the setting, the controller's sideways d-pad / stick moves columns instead (bumpers change it)
             bool keyLeft = (input.CurrentKeyboardState.IsKeyDown(Keys.Left) && input.LastKeyboardState.IsKeyUp(Keys.Left)) || input.IsNewKeyPress(Keys.A);
             bool keyRight = (input.CurrentKeyboardState.IsKeyDown(Keys.Right) && input.LastKeyboardState.IsKeyUp(Keys.Right)) || input.IsNewKeyPress(Keys.D);
             int hop = (input.IsNewKeyPress(Keys.E) || (right && !keyRight) ? 1 : 0) - (input.IsNewKeyPress(Keys.Q) || (left && !keyLeft) ? 1 : 0);
-            if (hop != 0 && _selected < Labels.Length)
+            if (hop != 0 && _selected <= TestingRow)
             {
-                int column = Math.Clamp(ColumnOf(_selected) + hop, 0, 2);
-                _selected = Columns[column][Math.Min(SpotInColumn(_selected), Columns[column].Length - 1)];
+                int from = ColumnOf(_selected), column = Math.Clamp(from + hop, 0, 2);
+                _selected = Columns[column][Math.Clamp(SpotInColumn(_selected) - (from == 2 ? 1 : 0) + (column == 2 ? 1 : 0), 0, Columns[column].Length - 1)];  // testing's header sits above its rows
             }
             if (sideBySide)
             {
                 bool bottom = _selected >= BackRow;
                 if (left) _selected = bottom ? BackRow : ControlsRow;
-                if (right) _selected = bottom ? LogoRow : ResetRow;
+                if (right) _selected = bottom ? (_testingOpen ? LogoRow : BackRow) : ResetRow;
             }
             else
             {
@@ -239,20 +244,21 @@ namespace Runner_Game.Screens
             bool reset = _selected == ResetRow && (input.IsNewKeyPress(Keys.Enter) || input.IsNewKeyPress(Keys.Space));
             bool controls = _selected == ControlsRow && (input.IsNewKeyPress(Keys.Enter) || input.IsNewKeyPress(Keys.Space));
             bool logo = _selected == LogoRow && (input.IsNewKeyPress(Keys.Enter) || input.IsNewKeyPress(Keys.Space));
-            if ((input.IsNewKeyPress(Keys.Enter) || input.IsNewKeyPress(Keys.Space)) && _selected < Labels.Length)  // Enter flips a switch or opens a list
+            if ((input.IsNewKeyPress(Keys.Enter) || input.IsNewKeyPress(Keys.Space)) && _selected <= TestingRow)  // Enter flips a switch or opens a list
             {
-                if (IsToggle(_selected)) Change(_selected, 1);
+                if (IsToggle(_selected) || _selected == TestingRow) Change(_selected, 1);  // the folder header flips like a switch
                 else if (IsList(_selected)) Open(_selected);
             }
 
             // Mouse support, hovering a row picks it and clicking the < or > changes it
             var mouse = VirtualMouse.GetState();
             bool click = mouse.LeftButton == ButtonState.Pressed && _lastMouse.LeftButton == ButtonState.Released;
-            for (int i = 0; i < Labels.Length; i++)
+            for (int i = 0; i <= TestingRow; i++)
             {
+                if (ColumnOf(i) < 0) continue;  // folded away
                 if (mouse.Position != _lastMouse.Position && RowRectangle(i).Contains(mouse.Position)) _selected = i;
-                if (!click || !ControlRectangle(i).Contains(mouse.Position)) continue;
-                if (IsToggle(i)) Change(i, 1);
+                if (!click || !(i == TestingRow ? RowRectangle(i) : ControlRectangle(i)).Contains(mouse.Position)) continue;  // the whole folder header is clickable
+                if (IsToggle(i) || i == TestingRow) Change(i, 1);
                 else if (IsList(i)) Open(i);
                 else _drag = i;
             }
@@ -264,8 +270,8 @@ namespace Runner_Game.Screens
             if (mouse.Position != _lastMouse.Position && BackButton.Contains(mouse.Position)) _selected = BackRow;
             if (click && ResetButton.Contains(mouse.Position)) reset = true;
             if (click && BackButton.Contains(mouse.Position)) back = true;
-            if (mouse.Position != _lastMouse.Position && LogoButton.Contains(mouse.Position)) _selected = LogoRow;
-            if (click && LogoButton.Contains(mouse.Position)) logo = true;
+            if (_testingOpen && mouse.Position != _lastMouse.Position && LogoButton.Contains(mouse.Position)) _selected = LogoRow;
+            if (_testingOpen && click && LogoButton.Contains(mouse.Position)) logo = true;
             _lastMouse = mouse;
             if (_selected != was) Sfx.Play("menu_move", 0.4f, 0f);
 
@@ -316,6 +322,7 @@ namespace Runner_Game.Screens
                 case 3: Settings.ShakeAmount = Step(Settings.ShakeAmount, 0.25f * direction); MiniShake(6f); break;  // the mini cave shakes at the new amount
                 case 4: Settings.Rumble = Step(Settings.Rumble, 0.25f * direction); Rumble.Play("test"); break;
                 case 5: Settings.HitStop = !Settings.HitStop; break;
+                case 17: Settings.CalmFlash = !Settings.CalmFlash; break;
                 case 6: Settings.SmashRingOpacity = Step(Settings.SmashRingOpacity, 0.25f * direction); break;
                 case 7: Settings.SkinFxAmount = Step(Settings.SkinFxAmount, 0.25f * direction); break;
                 case 8: Settings.InfiniteMoney = !Settings.InfiniteMoney; break;
@@ -325,6 +332,7 @@ namespace Runner_Game.Screens
                 case 12: Settings.Invincible = !Settings.Invincible; break;
                 case 14: Settings.PadUi = !Settings.PadUi; break;
                 case 15: Settings.CaveEnd = !Settings.CaveEnd; break;
+                case TestingRow: _testingOpen = !_testingOpen; _selected = TestingRow; break;  // opens / shuts the folder
                 case 16: Settings.Level = (Settings.Difficulty)(((int)Settings.Level + direction + 4) % 4); break;
                 case 13: { int n = Enum.GetValues<Settings.Obstacle>().Length; Settings.OnlySpawn = (Settings.Obstacle)(((int)Settings.OnlySpawn + direction + n) % n); break; }
             }
@@ -386,6 +394,7 @@ namespace Runner_Game.Screens
         private static string Text(int row) => row switch
         {
             5 => Settings.HitStop ? "On" : "Off",
+            17 => Settings.CalmFlash ? "On" : "Off",
             8 => Settings.InfiniteMoney ? "On" : "Off",
             9 => Settings.StartNames[Settings.TestStart],
             10 => Settings.ShowHitboxes ? "On" : "Off",
@@ -400,7 +409,8 @@ namespace Runner_Game.Screens
         private static string Percent(float value, bool offAtZero) => offAtZero && value == 0 ? "Off" : $"{value * 100:0}%";
 
         // Whole row (for hover) and its < / > buttons
-        private static Rectangle RowRectangle(int row) => new Rectangle(ColumnX + ColumnOf(row) * ColumnGap, RowY + SpotInColumn(row) * RowSpacing - 4, ColumnWidth, 30);
+        private static Rectangle RowRectangle(int row) => row == TestingRow ? new Rectangle(ColumnX + 2 * ColumnGap, 66, ColumnWidth, 30)  // the folder header
+            : new Rectangle(ColumnX + ColumnOf(row) * ColumnGap, RowY + (SpotInColumn(row) - (ColumnOf(row) == 2 ? 1 : 0)) * RowSpacing - 4, ColumnWidth, 28);
         private static Rectangle ControlRectangle(int row) { var r = RowRectangle(row); return new Rectangle(r.X + 134, r.Y + 5, r.Width - 140, 20); }
         private static Rectangle SliderTrack(Rectangle c) => new Rectangle(c.X + 4, c.Center.Y - 3, c.Width - 54, 6);  // leaves room for "100%"
         private Rectangle OptionRectangle(int i)  // opens under its box, or over it if it would run off the bottom
@@ -432,14 +442,23 @@ namespace Runner_Game.Screens
             // Column headers with a line under each
             for (int c = 0; c < ColumnNames.Length; c++)
             {
-                float x = ColumnX + c * ColumnGap;
-                DrawText(ColumnNames[c], new Vector2(x + ColumnWidth / 2f - font.MeasureString(ColumnNames[c]).X * 0.25f, 72), Color.Gold, 0.5f);
+                float x = ColumnX + c * ColumnGap, half = font.MeasureString(ColumnNames[c]).X * 0.25f;
+                bool folder = c == 2, picked = folder && _selected == TestingRow;
+                if (picked) spriteBatch.Draw(_pixel, RowRectangle(TestingRow), new Color(30, 90, 60) * 0.85f * TransitionAlpha);
+                DrawText(ColumnNames[c], new Vector2(x + ColumnWidth / 2f - half, 72), picked ? Color.Yellow : Color.Gold, 0.5f);
                 spriteBatch.Draw(_pixel, new Rectangle((int)x, 96, ColumnWidth, 2), Color.Gold * 0.5f * TransitionAlpha);
+                if (!folder) continue;
+                // Folder arrow next to the name, points right while shut and down once open
+                int ax = (int)(x + ColumnWidth / 2f + half + 14), ay = 84;
+                for (int k = 0; k < 6; k++)
+                    spriteBatch.Draw(_pixel, _testingOpen ? new Rectangle(ax - 5 + k, ay - 3 + k, 11 - 2 * k, 1) : new Rectangle(ax - 3 + k, ay - 5 + k, 1, 11 - 2 * k), (picked ? Color.Yellow : Color.Gold) * TransitionAlpha);
+                if (!_testingOpen) DrawText("Click to open", new Vector2(x + ColumnWidth / 2f - font.MeasureString("Click to open").X * 0.15f, 108), Color.Gray, 0.3f);
             }
 
             float dt = (float)gameTime.ElapsedGameTime.TotalSeconds, pulse = 0.5f + 0.5f * MathF.Sin((float)gameTime.TotalGameTime.TotalSeconds * 6);
             for (int i = 0; i < Labels.Length; i++)
             {
+                if (ColumnOf(i) < 0) continue;  // folded away in testing
                 bool selected = i == _selected;
                 var row = RowRectangle(i);
                 if (selected) spriteBatch.Draw(_pixel, row, new Color(30, 90, 60) * 0.85f * TransitionAlpha);
@@ -473,8 +492,8 @@ namespace Runner_Game.Screens
 
             // Play logo button (testing)
             bool logoSelected = _selected == LogoRow;
-            MenuButton.Draw(spriteBatch, _button, LogoButton, MenuButton.Tint(logoSelected) * TransitionAlpha);
-            DrawText("Play logo", new Vector2(LogoButton.Center.X - font.MeasureString("Play logo").X * 0.25f, LogoButton.Y + 7), logoSelected ? Color.Yellow : Color.White, 0.5f);
+            if (_testingOpen) MenuButton.Draw(spriteBatch, _button, LogoButton, MenuButton.Tint(logoSelected) * TransitionAlpha);
+            if (_testingOpen) DrawText("Play logo", new Vector2(LogoButton.Center.X - font.MeasureString("Play logo").X * 0.25f, LogoButton.Y + 7), logoSelected ? Color.Yellow : Color.White, 0.5f);
 
             if (_open >= 0) DrawOpenList(font);  // on top of everything
             spriteBatch.End();

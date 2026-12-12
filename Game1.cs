@@ -15,6 +15,7 @@ public class Game1 : Game
     private ScreenManager _screenManager;
 
     // The whole game is laid out for 854x480, so it draws to an 854x480 image and gets scaled up to fill the window (1080p!)
+    public const string Version = "9.0";  // shown on the title and in crash.txt
     public const int VirtualWidth = 854;
     public const int VirtualHeight = 480;
     private RenderTarget2D _scene;
@@ -66,6 +67,7 @@ public class Game1 : Game
         _screenManager = new ScreenManager(this);
         Components.Add(_screenManager);
         Services.AddService(typeof(ScreenManager), _screenManager);
+        Deactivated += (s, e) => { if (_smoke == null) _screenManager.FocusLost(); };  // alt tab mid run pauses it (not the smoke test, it runs in the background)
     }
 
     protected override void Initialize()
@@ -83,7 +85,7 @@ public class Game1 : Game
     }
 
     // --smoke: opens every screen, cave and boss fight by itself for a few seconds, then quits. A crash = failed
-    // Writes smoke.txt: per step the load, the worst frame after it (and when), the fps, the memory in use and how much of it the window was in the background
+    // Writes logs/smoke.txt: per step the load, the worst frame after it (and when), the fps, the memory in use and how much of it the window was in the background
     // Frame times are just our update + draw, the vsync wait and the background sleep are left out
     private (string Name, float Wait, System.Func<GameScreen[]> Make)[] _smoke;
     private int _step = -1, _stepFrames, _stepHidden;
@@ -126,7 +128,8 @@ public class Game1 : Game
             ("boss_golem", 15, () => new GameScreen[] { new ArenaScreen(0, CaveZones.VoidCave, atBoss: true) }),
             ("credits", 6, () => new GameScreen[] { new TitleScreen(), new CreditsScreen() }),
         };
-        System.IO.File.WriteAllText("smoke.txt", "step              load ms  worst ms  at s  fps  MB  bg%\n");
+        System.IO.Directory.CreateDirectory("logs");
+        System.IO.File.WriteAllText("logs/smoke.txt", "step              load ms  worst ms  at s  fps  MB  bg%\n");
         _step = 0;
         StartSmokeStep();
     }
@@ -142,9 +145,9 @@ public class Game1 : Game
     // Logs the step that just ended and starts the next one, or quits after the last
     private void NextSmokeStep()
     {
-        System.IO.File.AppendAllText("smoke.txt", $"{_smoke[_step].Name,-18}{_stepLoad * 1000,7:0}{_stepWorst * 1000,10:0}{_stepWorstAt,6:0.0}{_stepFrames / _stepT,5:0}{System.GC.GetTotalMemory(false) >> 20,4}{100 * _stepHidden / _stepFrames,5}\n");
+        System.IO.File.AppendAllText("logs/smoke.txt", $"{_smoke[_step].Name,-18}{_stepLoad * 1000,7:0}{_stepWorst * 1000,10:0}{_stepWorstAt,6:0.0}{_stepFrames / _stepT,5:0}{System.GC.GetTotalMemory(false) >> 20,4}{100 * _stepHidden / _stepFrames,5}\n");
         if (++_step < _smoke.Length) StartSmokeStep();
-        else { System.IO.File.AppendAllText("smoke.txt", $"passed, gc0={System.GC.CollectionCount(0)} gc2={System.GC.CollectionCount(2)}\n"); Exit(); }
+        else { System.IO.File.AppendAllText("logs/smoke.txt", $"passed, gc0={System.GC.CollectionCount(0)} gc2={System.GC.CollectionCount(2)}\n"); Exit(); }
     }
 
     protected override void Update(GameTime gameTime)

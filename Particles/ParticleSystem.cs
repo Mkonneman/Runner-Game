@@ -24,7 +24,7 @@ namespace Runner_Game
         protected static ContentManager contentManager;
 
         /// The collection of particles
-        Particle[] particles;
+        protected Particle[] particles;
 
         /// A Queue containing unused particles 
         Queue<Particle> freeParticles;

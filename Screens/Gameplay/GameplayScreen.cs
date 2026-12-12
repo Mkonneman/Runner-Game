@@ -1209,21 +1209,18 @@ namespace Runner_Game.Screens
 
         private float SmashReach() => _weapon switch { ItemId.Pickaxe => Shop.PickReach, ItemId.QuakeHammer => 120f, ItemId.Hammer => Shop.HammerReach, _ => WallReach };
 
-        // Mini Golem pet: walks beside him, goes after floor gems and low rocks just ahead when its fist is ready
+        // Mini Golem pet: walks beside him, goes after low rocks just ahead when its fist is ready (rocks only)
         private void UpdatePet(float dt)
         {
             float me = _runner.Position.X;
-            int gem = -1, rock = -1; float best = 260;
-            for (int g = 0; g < _gems.Count; g++)
-                if (!_gems[g].Top && _gems[g].X > me - 40 && _gems[g].X - me < best) { best = _gems[g].X - me; gem = g; }
+            int rock = -1; float best = 260;
             for (int b = 0; b < _bolders.Count; b++)
             {
                 var c = _bolders[b].Bounds.Center;
-                if (c.X > me - 40 && c.X - me < best && c.Y + _bolders[b].Bounds.Radius > FloorY - 140) { best = c.X - me; rock = b; gem = -1; }
+                if (c.X > me - 40 && c.X - me < best && c.Y + _bolders[b].Bounds.Radius > FloorY - 140) { best = c.X - me; rock = b; }
             }
-            Vector2? target = rock >= 0 ? _bolders[rock].Bounds.Center : gem >= 0 ? new Vector2(_gems[gem].X, FloorY) : null;
-            if (!_pet.Update(dt, new Vector2(_runner.Bounds.X - 22, FloorY + 22), target, _ => FloorY + 22, x => _floor.TileAtLooping(0, FloorScroll, x, FloorTile) == GapTile)) return;
-            if (rock >= 0) BreakRock(rock); else if (gem >= 0) BreakGem(gem);
+            Vector2? target = rock >= 0 ? _bolders[rock].Bounds.Center : null;
+            if (_pet.Update(dt, new Vector2(_runner.Bounds.X - 22, FloorY + 22), target, _ => FloorY + 22, x => _floor.TileAtLooping(0, FloorScroll, x, FloorTile) == GapTile) && rock >= 0) BreakRock(rock);
         }
 
         // Mini Bat goes for the closest diamond on screen ahead of you, Dragon Head heals you a lil at a time
@@ -1679,6 +1676,13 @@ namespace Runner_Game.Screens
             ScreenManager.AddScreen(new GameOverScreen(this, _score, cause));
         }
 
+        public override void FocusLost()
+        {
+            if (_isGameOver) return;
+            _drillLoop.Stop();
+            ScreenManager.AddScreen(new PauseScreen(this));  // tabbed out, waits on the pause menu instead of jumping back in mid jump
+        }
+
         public override void HandleInput(GameTime gameTime, InputState input)
         {
             // Esc / P / Start pauses
@@ -1895,8 +1899,8 @@ namespace Runner_Game.Screens
             // Red flash after a hit (stronger for bigger hits), then blinks while he can't be hurt
             float hurtRed = _hurtTime > 0 ? MathF.Min(1, _hurtTime * 1.3f) : 0;  // full red on the hit, fades back to normal
             if (_flashTime > 0 && _hurtTime <= 0) _runner.Color = Color.Lerp(PlayerTint, Color.Red, _flashStrength) * TransitionAlpha;
-            else if (_hurtTime > 0) _runner.Color = Color.Lerp(PlayerTint, Color.Red, hurtRed) * ((int)(_hurtTime * 10) % 2 == 0 ? 0.35f : 1f) * TransitionAlpha;  // red fading back = damage, the blink = can't be hit yet
-            else if (_reviveGlow > 0) _runner.Color = ((int)(_reviveGlow * 8) % 2 == 0 ? new Color(255, 230, 140) : PlayerTint * 0.5f) * TransitionAlpha;  // gold blink after coming back
+            else if (_hurtTime > 0) _runner.Color = Color.Lerp(PlayerTint, Color.Red, hurtRed) * (Settings.CalmFlash ? 0.6f : (int)(_hurtTime * 10) % 2 == 0 ? 0.35f : 1f) * TransitionAlpha;  // red fading back = damage, the blink = can't be hit yet
+            else if (_reviveGlow > 0) _runner.Color = (Settings.CalmFlash || (int)(_reviveGlow * 8) % 2 == 0 ? new Color(255, 230, 140) : PlayerTint * 0.5f) * TransitionAlpha;  // gold blink after coming back
             else if (_runner.Held > 0 && !_swinging) _runner.Color = Color.Lerp(PlayerTint, VineColor, 0.45f) * TransitionAlpha;  // tangled in a vine
             else if (_safeTime > 0) _runner.Color = PlayerTint * 0.5f * TransitionAlpha;  // See through while untouchable so you know its working
             else if (_mirrorFlash > 0) _runner.Color = Color.Lerp(PlayerTint, new Color(80, 200, 255), _mirrorFlash / _mirrorTime) * TransitionAlpha;  // laser blue soaked up by the Mirror Helm, fades as the beam lets go
@@ -2020,7 +2024,7 @@ namespace Runner_Game.Screens
             _embers.Draw(gameTime);
 
             // Lit by the lantern, draws him again as added light so he pops off the cave (zero time so his animation doesnt run twice)
-            if (!(_hurtTime > 0 && (int)(_hurtTime * 10) % 2 == 0) && !(_flashTime > 0 && _hurtTime <= 0))
+            if (!(_hurtTime > 0 && !Settings.CalmFlash && (int)(_hurtTime * 10) % 2 == 0) && !(_flashTime > 0 && _hurtTime <= 0))
             {
                 spriteBatch.Begin(blendState: BlendState.Additive, samplerState: SamplerState.PointClamp, transformMatrix: shake);
                 float red = _hurtTime > 0 ? MathF.Min(1, _hurtTime * 1.3f) : 0;

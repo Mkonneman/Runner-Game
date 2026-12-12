@@ -13,7 +13,9 @@ namespace Runner_Game
     /// </summary>
     public class Plant : ShapeBoss
     {
-        protected override int MaxHp => 27;
+        protected override int MaxHp => 30;
+        protected override int PhaseHp => 13;       // first bar 17, second 13
+        protected override float CalmPace => 1.15f;  // first phase moves quicker
         public override Color Color => new(110, 210, 90);
         private enum State { Pick, Grab, Whip, Bite, Tired, Rise, Seeds, Drop }
         private State _state = State.Pick;
@@ -56,7 +58,30 @@ namespace Runner_Game
         public override bool Immune => _state != State.Tired;  // shielded unless its head is down
         public override bool Open => _state == State.Tired;
 
-        public Plant() { Pos = Up; Radius = 38; }
+        public Plant() { Pos = Up + new Vector2(0, 600); Radius = 38; }  // under the floor till its entrance
+
+        // Entrance: the ground rumbles and its roots push up, then it bursts out and its head shoots up the stem
+        private float _roots;  // 0..1 how far up its roots have pushed
+        private const float BurstAt = 0.35f, RiseTime = 0.45f;
+        private static readonly Color Dirt = new(150, 120, 80), DirtDark = new(95, 75, 50);
+        public override Vector2 Spot => Up;
+        protected override void Entrance(float dt)
+        {
+            _roots = MathHelper.Clamp(EnterT / BurstAt, 0, 1);
+            bool tick = (int)(EnterT / 0.04f) != (int)((EnterT - dt) / 0.04f);
+            if (EnterT < BurstAt && tick) Dust?.Cloud(new Vector2(Up.X, Floor), Dirt, 3, 60, new Vector2(70, 110), 1.5f);  // dirt puffing up where it's coming
+            if (EnterT - dt < BurstAt && EnterT >= BurstAt)  // breaks out, dirt flying both ways
+            {
+                Landed?.Invoke(); Sfx.Play("golem_rise", 0.7f); Rumble.Slam();
+                Dust?.Cloud(new Vector2(Up.X, Floor), Dirt, 50, 50, new Vector2(420, 380), 2.6f);
+                Dust?.Cloud(new Vector2(Up.X, Floor), DirtDark, 30, 90, new Vector2(260, 220), 2.2f);
+                Fx?.Play(SpriteFx.Kind.Debris, new Vector2(Up.X, Floor), 2f);
+            }
+            else if (EnterT > BurstAt && EnterT < BurstAt + RiseTime && tick) Dust?.Cloud(new Vector2(Up.X, Floor), Dirt, 3, 50, new Vector2(150, 200), 1.8f);  // keeps spraying as the stem shoots up
+            float k = MathHelper.Clamp((EnterT - BurstAt) / RiseTime, 0, 1) - 1;
+            float rise = 1 + 2.70158f * k * k * k + 1.70158f * k * k;  // shoots up past its spot a lil, then settles
+            Pos = Vector2.Lerp(new Vector2(Up.X, Floor + 100), Up, rise) + new Vector2(14 * MathF.Sin(Life * 2), 0);
+        }
 
         private void Go(State s) { _state = s; T = 0; }
         // Move's over: straight into a follow-up if it has one left, otherwise its head flops down
@@ -142,11 +167,11 @@ namespace Runner_Game
                 {
                     float warn = BiteWarn / Pace;
                     if (T < warn) Pos = Vector2.Lerp(Pos, Rear, MathF.Min(1, dt * 8));
-                    else if (T < warn + BiteSnap)
+                    else if (T < warn + 0.25f)  // snaps forward then chomps where it lands (head frames 7 and 8)
                     {
                         if (T - dt < warn) Sfx.Play("plant_bite", 0.6f);
-                        Pos = Vector2.Lerp(Rear, BiteTo, (T - warn) / BiteSnap);
-                        if (Touches(me, Pos.X - Radius, Pos.Y - Radius, Radius * 2, Radius * 2)) Hit(hurt, "bite", RootX);
+                        Pos = Vector2.Lerp(Rear, BiteTo, MathF.Min(1, (T - warn) / BiteSnap));
+                        if (Touches(me, Pos.X - 66, Pos.Y - 50, 106, 105)) Hit(hurt, "bite", RootX);  // the open mouth as it's drawn (the head art is way bigger than its body circle)
                     }
                     else { Pos = BiteTo; if (T > warn + 0.4f) Done(); }
                     break;
@@ -274,11 +299,13 @@ namespace Runner_Game
             for (float k = 0; k <= 1; k += 0.05f)
             {
                 var p = Vector2.Lerp(root, Pos, k) + new Vector2(MathF.Sin(k * MathF.PI) * 40, 0);  // bowed stem
-                Box(sb, p.X - 11, p.Y - 6, 22, 12, Color.Lerp(c, Color.Black, 0.3f));
+                if (p.Y < Floor - 6) Box(sb, p.X - 11, p.Y - 6, 22, 12, Color.Lerp(c, Color.Black, 0.3f));  // none under the floor (coming up out of it)
             }
-            if (Vines != null)  // the caves' hanging vines flipped over: rocks on the floor, vines climbing the stem
-                sb.Draw(Vines, new Vector2(RootX, Floor + 6), null, Color.White * alpha * fade, 0f, new Vector2(Vines.Width / 2f, Vines.Height), 0.8f, SpriteEffects.FlipVertically, 0f);
-            if (Head != null) sb.Draw(Head, Pos, HeadSrc(HeadFrame()), Flash(Color.White) * alpha * fade, 0f, new Vector2(HeadCell / 2f), 3f, SpriteEffects.None, 0f);
+            float roots = Awake ? 1 : _roots;
+            if (Vines != null && roots > 0)  // the caves' hanging vines flipped over: rocks on the floor, vines climbing the stem (push up out of the ground in its entrance)
+                sb.Draw(Vines, new Vector2(RootX, Floor + 6), null, Color.White * alpha * fade, 0f, new Vector2(Vines.Width / 2f, Vines.Height), new Vector2(0.8f, 0.8f * roots), SpriteEffects.FlipVertically, 0f);
+            int headH = (int)MathHelper.Clamp((Floor - (Pos.Y - HeadCell * 1.5f)) / 3, 0, HeadCell);  // cut off at the floor while it's coming up
+            if (Head != null && headH > 0) sb.Draw(Head, Pos, new Rectangle(HeadSrc(HeadFrame()).X, 0, HeadCell, headH), Flash(Color.White) * alpha * fade, 0f, new Vector2(HeadCell / 2f), 3f, SpriteEffects.None, 0f);
             bool tell = _state == State.Whip && T < 0.45f / Pace || _state == State.Bite && T < BiteWarn / Pace || _state == State.Seeds && T < SeedWarn / Pace;
             if (tell) Warn(sb, Pos - new Vector2(0, Radius + 34), alpha);
         }
