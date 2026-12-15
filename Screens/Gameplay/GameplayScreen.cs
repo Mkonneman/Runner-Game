@@ -165,9 +165,10 @@ namespace Runner_Game.Screens
         private float SwipeLength => _weapon == ItemId.QuakeHammer ? 0.35f : SwipeTime;  // the big swing around him is a lil slower
         private float _swipeLeft;
 
-        // Difficulty ramps up from 0 to 1 over the first RampTime seconds so the start is chill and it gets crazy later
-        private const float RampTime = CaveZones.ZoneLength * 3;  // ramps across all 3 caves, peaks at the end of green (blue easy, orange medium, green is the real struggle)
-        private float Difficulty => MathHelper.Clamp(_scrollTime / RampTime + (Settings.Rocky ? 0.25f : 0), 0, 1);  // Rocky starts a quarter of the way up the ramp
+        // Difficulty 0..1: each story cave has its own stretch of it (StoryRamp: blue easy, ember medium, moss and the void the real struggle),
+        // endless ramps up over the first RampTime seconds then holds
+        private const float RampTime = CaveZones.ZoneLength * 3;
+        private float Difficulty => MathHelper.Clamp((CaveZones.Endless ? _scrollTime / RampTime : StoryDifficulty(_scrollTime)) + (Settings.Rocky ? 0.25f : 0), 0, 1);  // Rocky starts a quarter of the way up the ramp
         private float SpawnInterval => MathHelper.Lerp(2.6f, 1.2f, Difficulty);  // seconds between rocks
         private const float WallStartTime = 12f;          // just spikes at first, walls come in after this
         private bool _seenWall;                           // has this run had its first wall yet

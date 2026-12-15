@@ -138,12 +138,14 @@ namespace Runner_Game
             Pos = keep;
         }
         protected abstract void DrawBoss(SpriteBatch sb, float alpha, float fade);
+        public virtual void DrawBack(SpriteBatch sb, float alpha) { }  // anything that goes behind the floor tiles (the dragon's floor pipes)
 
         // Little picture of him for the end of the health bar, false = none (the arena draws a dot)
         public virtual bool DrawIcon(SpriteBatch sb, Vector2 at, float alpha) => false;
 
         // ---- drawing helpers (flash tint, boxes, circles, spikes, lines)
-        protected Color Flash(Color c) => HitFlash > 0 ? new Color(255, 150, 150) : Bonk > 0 ? (Settings.CalmFlash ? Color.Lerp(c, Color.White, 0.4f) : Color.White) : Enraged ? Color.Lerp(c, Color.Red, 0.25f + 0.1f * MathF.Sin(Life * 8)) : c;
+        protected virtual float RageRed => 0.25f;  // how red it goes raging
+        protected Color Flash(Color c) => HitFlash > 0 ? new Color(255, 150, 150) : Bonk > 0 ? (Settings.CalmFlash ? Color.Lerp(c, Color.White, 0.4f) : Color.White) : Enraged ? Color.Lerp(c, Color.Red, RageRed + 0.1f * MathF.Sin(Life * 8)) : c;
         protected void Box(SpriteBatch sb, float x, float y, float w, float h, Color c) => sb.Draw(Pixel, new Rectangle((int)x, (int)y, (int)MathF.Max(1, w), (int)MathF.Max(1, h)), c);
         protected void Circle(SpriteBatch sb, Vector2 center, float r, Color c)
         {

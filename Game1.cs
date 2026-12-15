@@ -15,7 +15,7 @@ public class Game1 : Game
     private ScreenManager _screenManager;
 
     // The whole game is laid out for 854x480, so it draws to an 854x480 image and gets scaled up to fill the window (1080p!)
-    public const string Version = "9.0";  // shown on the title and in crash.txt
+    public const string Version = "10.0";  // shown on the title and in crash.txt
     public const int VirtualWidth = 854;
     public const int VirtualHeight = 480;
     private RenderTarget2D _scene;
@@ -36,6 +36,9 @@ public class Game1 : Game
 
     private struct DisplayMode { public uint Format; public int W, H, Refresh; public System.IntPtr Data; }
     [System.Runtime.InteropServices.DllImport("SDL2")] private static extern int SDL_GetWindowDisplayMode(System.IntPtr window, out DisplayMode mode);
+    // "SDL2" is the Windows name, Mac and Linux ship SDL under their own file names
+    static Game1() => System.Runtime.InteropServices.NativeLibrary.SetDllImportResolver(typeof(Game1).Assembly, (name, assembly, path) =>
+        name == "SDL2" && !System.OperatingSystem.IsWindows() && System.Runtime.InteropServices.NativeLibrary.TryLoad(System.OperatingSystem.IsMacOS() ? "libSDL2-2.0.0.dylib" : "libSDL2-2.0.so.0", assembly, path, out var handle) ? handle : System.IntPtr.Zero);
 
     public Game1()
     {
@@ -125,9 +128,13 @@ public class Game1 : Game
             ("boss_bat", 15, () => new GameScreen[] { new ArenaScreen(0, 0, atBoss: true) }),
             ("boss_dragon", 15, () => new GameScreen[] { new ArenaScreen(0, 1, atBoss: true) }),
             ("boss_plant", 15, () => new GameScreen[] { new ArenaScreen(0, 2, atBoss: true) }),
-            ("boss_golem", 15, () => new GameScreen[] { new ArenaScreen(0, CaveZones.VoidCave, atBoss: true) }),
+            ("boss_golem", 15, () => new GameScreen[] { new ArenaScreen(0, CaveZones.VoidCave, atBoss: true) { WalkIn = true } }),  // walks the last stretch so his intro plays
             ("credits", 6, () => new GameScreen[] { new TitleScreen(), new CreditsScreen() }),
+            ("map_open", 2, () => { for (int c = 0; c < CaveZones.Reached.Length; c++) { CaveZones.Reached[c] = c == CaveZones.VoidCave ? 2 : 1; CaveZones.Beaten[c] = c < 3; } return new GameScreen[] { new TitleScreen(), new MapScreen() }; }),  // every boss spot showing, all but the golem beaten (last, so no other step sees it)
         };
+        var args = System.Environment.GetCommandLineArgs();
+        var only = System.Array.FindAll(_smoke, s => System.Array.IndexOf(args, s.Name) > 0);
+        if (only.Length > 0) _smoke = only;  // --smoke boss_dragon boss_bat: just those steps
         System.IO.Directory.CreateDirectory("logs");
         System.IO.File.WriteAllText("logs/smoke.txt", "step              load ms  worst ms  at s  fps  MB  bg%\n");
         _step = 0;
@@ -221,7 +228,9 @@ public class Game1 : Game
         if (_second < 1) return;
         _fps = _frames; _worstShown = _worst; _frames = 0; _second = 0; _worst = 0;
         // Once a second, re-read the refresh of whatever monitor the window is on (0 = couldn't tell, no cap)
-        int refresh = SDL_GetWindowDisplayMode(Window.Handle, out var mode) == 0 ? mode.Refresh : 0;
+        int refresh;
+        try { refresh = SDL_GetWindowDisplayMode(Window.Handle, out var mode) == 0 ? mode.Refresh : 0; }
+        catch (System.Exception e) when (e is System.DllNotFoundException or System.EntryPointNotFoundException) { refresh = 0; }  // couldn't reach SDL: no backup cap, vsync still runs
         _capTicks = refresh > 0 ? System.Diagnostics.Stopwatch.Frequency / (refresh + 3) : 0;
     }
 }

@@ -40,6 +40,7 @@ namespace Runner_Game.Screens
         private bool Sweeping => !float.IsNaN(_sweep);
         private readonly bool _swept;    // came straight from the cave (shows the checkpoint)
         private readonly bool _atBoss;   // golem: start at the checkpoint just before the arena
+        public bool WalkIn;              // smoke test: walks you on into the arena (nobody's pressing keys)
         private bool Flat => _cave < CaveZones.VoidCave;
         private const float BossStop = HallLength - 900;  // golem checkpoint, the open stretch right before the arena pulls you in
         private bool _stopReached;
@@ -47,6 +48,7 @@ namespace Runner_Game.Screens
         private SoundEffect _laserSound, _thudSound;
         private bool _gotHit;               // for the flawless golem achievement
         private bool _arrived;                // done auto running in, now it's his fight
+        private bool _rageIntro;              // the second intro (into phase two) already played
         private readonly BossIntro _intro = new();  // name plate, letterbox push in and the bar filling while the boss makes its entrance
         private const int FightCeiling = 26;  // black band across the top in the fight, the HUD sits on it
         private bool _smashed;
@@ -344,7 +346,13 @@ namespace Runner_Game.Screens
             if (_killSlow > 0) { _killFlash -= dt * 2.5f; _killSlow -= dt; dt *= MathHelper.Lerp(1f, 0.3f, MathHelper.Clamp(_killSlow / KillSlow, 0, 1)); }  // after the kill freeze, 30% speed easing back
             RunStats.Update(dt, _score);
             _intro.Update(dt);
+            if (_intro.JustSlammed) { Sfx.Play("slam", 0.55f, 0.3f); Shake(3f, 0.25f); }  // the boss's name slams down
             if (_intro.Released) _boss.Wake();
+            if (!_rageIntro && _boss.Roaring)  // phase two (every boss): the camera pushes in on it again while it roars, you're held still till it lets go
+            {
+                _rageIntro = true;
+                _intro.Start(ScreenManager.TitleFont, null, Color.Red, _boss.Body.Center);  // no name this time, just the bar refilling
+            }
             if (_intro.JustLanded && !Flat)  // golem out of nowhere hits the floor: shake, thud, dust thrown out along the floor and smoke rolling up
             {
                 _golem.Landed?.Invoke(); Sfx.Play("slam", 0.9f, -0.5f); Rumble.Slam();
@@ -365,11 +373,11 @@ namespace Runner_Game.Screens
             if (!_arrived && InArena)  // the room's lined up (cave bosses start that way): the intro plays and the boss wakes when it lets go
             {
                 _arrived = true;
-                _intro.Start(ScreenManager.TitleFont, CaveZones.Bosses[_cave], BossColor, _boss is ShapeBoss shape ? shape.Spot : _golem.Body.Center + new Vector2(0, _golem.Sky), _boss is Bat ? 240 : BossIntro.PlateY,
-                    _boss is ShapeBoss ? 0.3f : 0.6f, _boss is ShapeBoss ? null : new Vector2(427, 280));  // pushes in where the golem will land (harder, sliding him toward the middle), the bat's name goes under it (it hovers up top)
+                _intro.Start(ScreenManager.TitleFont, CaveZones.Bosses[_cave], BossColor, _boss is ShapeBoss shape ? shape.Spot : _golem.Body.Center + new Vector2(0, _golem.Sky),
+                    _boss is ShapeBoss ? 0.3f : 0.6f, _boss is ShapeBoss ? null : new Vector2(427, 280), _boss switch { Bat => BossIntro.Look.Frost, Plant => BossIntro.Look.Roots, Golem => BossIntro.Look.Stone, _ => BossIntro.Look.Fire });  // pushes in where the golem will land (harder, sliding him toward the middle)
                 (_boss as ShapeBoss)?.Enter();
             }
-            _runner.AutoWalkTo = _arrived && !_intro.Released || _leaving ? _runner.Position.X : null;  // stands still where he is for the intro and after the win, no walking in or out
+            _runner.AutoWalkTo = _arrived && !_intro.Released || _leaving ? _runner.Position.X : WalkIn && !_arrived ? 9999 : null;  // stands still where he is for the intro and after the win, no walking in or out
             if (!Flat) _golem.Feet = new Vector2(HallLength - _scroll + _golem.X, Ground + Stepped(_scroll + _golem.X));  // stands on whatever step he's on
             if (!Flat && !_stopReached && _scroll >= BossStop) { _stopReached = true; CaveZones.Reach(2); if (!_atBoss) Banner.Show("Checkpoint!", Color.Gold, Color.Black); }
 
@@ -831,6 +839,7 @@ namespace Runner_Game.Screens
                 }
             }
 
+            (_boss as ShapeBoss)?.DrawBack(spriteBatch, TransitionAlpha);
             // Floor tiles in thin slices, each slice moved up/down with the floor so the slopes are smooth
             const int Slice = 4;
             for (int sx = 0; sx < viewport.Width; sx += Slice)
@@ -865,8 +874,8 @@ namespace Runner_Game.Screens
             if (_health < _maxHealth && _health > 0)
             {
                 int hbW = (int)(60 * _maxHealth), hbX = (int)(_runner.Bounds.X + _runner.Bounds.Width / 2 - hbW / 2f), hbY = (int)_runner.Bounds.Y - 16;
-                spriteBatch.Draw(_pixel, new Rectangle(hbX - 2, hbY - 2, hbW + 4, 9), Color.Black * 0.7f * TransitionAlpha);
-                spriteBatch.Draw(_pixel, new Rectangle(hbX, hbY, (int)(hbW * _health / _maxHealth), 5), Color.Lerp(Color.Red, Color.LimeGreen, _health / _maxHealth) * TransitionAlpha);
+                spriteBatch.Draw(_pixel, new Rectangle(hbX - 2, hbY - 2, hbW + 4, 9), Color.Black * 0.7f * (1 - _intro.In) * TransitionAlpha);
+                spriteBatch.Draw(_pixel, new Rectangle(hbX, hbY, (int)(hbW * _health / _maxHealth), 5), Color.Lerp(Color.Red, Color.LimeGreen, _health / _maxHealth) * (1 - _intro.In) * TransitionAlpha);
             }
             foreach (var (pos, angle) in _rockets)  // same look as the caves, nose first
                 spriteBatch.Draw(_rocketTexture, pos, null, Color.White * TransitionAlpha, angle, new Vector2(_rocketTexture.Width, _rocketTexture.Height / 2f), 1.3f, SpriteEffects.None, 0f);
@@ -927,11 +936,12 @@ namespace Runner_Game.Screens
             // HUD, score, health and how close the arena is
             spriteBatch.Begin();
             if (_killFlash > 0) spriteBatch.Draw(_pixel, new Rectangle(0, 0, viewport.Width, viewport.Height), Color.White * _killFlash * (Settings.CalmFlash ? 0.15f : 0.7f) * TransitionAlpha);  // kill flash over the room, under the HUD
+            float hud = (1 - _intro.In) * TransitionAlpha;  // the rest of the HUD's gone while an intro plays, fades back as it pulls out
             var big = ScreenManager.BigFont;
             // no score or gems in the hall and boss fight, nothing to look at but him
-            if (!InArena) RunStats.DrawCombo(spriteBatch, big, _pixel, 175, 20, TransitionAlpha);  // top left like the caves (no score here), hidden for the boss fight
+            if (!InArena) RunStats.DrawCombo(spriteBatch, big, _pixel, 175, 20, hud);  // top left like the caves (no score here), hidden for the boss fight
             bool showSmash = _weapon != null && Opening(_runner.Position.X + _scroll) > 0.99f;
-            if (showSmash || Fighting && _abilityIcon != null) Hud.DrawTray(spriteBatch, Tray, TransitionAlpha);
+            if (showSmash || Fighting && _abilityIcon != null) Hud.DrawTray(spriteBatch, Tray, hud);
             if (showSmash)  // shows up once the weapon is back
             {
                 var iconPos = SmashRect.Location.ToVector2();
@@ -939,10 +949,10 @@ namespace Runner_Game.Screens
                 int fillH = (int)(_smashIcon.Height * ready);
                 var sq = MenuButton.Squash(SmashRect, false);
                 var sqScale = new Vector2(sq.Width / (float)_smashIcon.Width, sq.Height / (float)_smashIcon.Height);
-                spriteBatch.Draw(_smashIcon, sq.Location.ToVector2(), null, Color.White * 0.3f * TransitionAlpha, 0f, Vector2.Zero, sqScale, SpriteEffects.None, 0f);
-                spriteBatch.Draw(_smashIcon, sq.Location.ToVector2() + new Vector2(0, (_smashIcon.Height - fillH) * sqScale.Y), new Rectangle(0, _smashIcon.Height - fillH, _smashIcon.Width, fillH), Color.White * TransitionAlpha, 0f, Vector2.Zero, sqScale, SpriteEffects.None, 0f);
-                Hud.ChargeBar(spriteBatch, _pixel, Hud.TrayBar(iconPos), ready >= 1 ? 1 : 0, 1, ready, TransitionAlpha);
-                Hud.CornerKey(spriteBatch, ScreenManager.MenuFont, Controls.Label(PlayerAction.Smash), sq, TransitionAlpha);
+                spriteBatch.Draw(_smashIcon, sq.Location.ToVector2(), null, Color.White * 0.3f * hud, 0f, Vector2.Zero, sqScale, SpriteEffects.None, 0f);
+                spriteBatch.Draw(_smashIcon, sq.Location.ToVector2() + new Vector2(0, (_smashIcon.Height - fillH) * sqScale.Y), new Rectangle(0, _smashIcon.Height - fillH, _smashIcon.Width, fillH), Color.White * hud, 0f, Vector2.Zero, sqScale, SpriteEffects.None, 0f);
+                Hud.ChargeBar(spriteBatch, _pixel, Hud.TrayBar(iconPos), ready >= 1 ? 1 : 0, 1, ready, hud);
+                Hud.CornerKey(spriteBatch, ScreenManager.MenuFont, Controls.Label(PlayerAction.Smash), sq, hud);
             }
 
             if (Fighting && _abilityIcon != null)
@@ -951,11 +961,11 @@ namespace Runner_Game.Screens
                 var sq = MenuButton.Squash(AbilityRect, false);
                 int fillH = (int)(_abilityIcon.Height * ready);
                 var sc = new Vector2(sq.Width / (float)_abilityIcon.Width, sq.Height / (float)_abilityIcon.Height);
-                spriteBatch.Draw(_abilityIcon, sq.Location.ToVector2(), null, Color.White * 0.3f * TransitionAlpha, 0f, Vector2.Zero, sc, SpriteEffects.None, 0f);
-                spriteBatch.Draw(_abilityIcon, sq.Location.ToVector2() + new Vector2(0, (_abilityIcon.Height - fillH) * sc.Y), new Rectangle(0, _abilityIcon.Height - fillH, _abilityIcon.Width, fillH), Color.White * TransitionAlpha, 0f, Vector2.Zero, sc, SpriteEffects.None, 0f);
+                spriteBatch.Draw(_abilityIcon, sq.Location.ToVector2(), null, Color.White * 0.3f * hud, 0f, Vector2.Zero, sc, SpriteEffects.None, 0f);
+                spriteBatch.Draw(_abilityIcon, sq.Location.ToVector2() + new Vector2(0, (_abilityIcon.Height - fillH) * sc.Y), new Rectangle(0, _abilityIcon.Height - fillH, _abilityIcon.Width, fillH), Color.White * hud, 0f, Vector2.Zero, sc, SpriteEffects.None, 0f);
                 bool dash = _ability == ItemId.Dash;
-                Hud.ChargeBar(spriteBatch, _pixel, Hud.TrayBar(AbilityRect.Location.ToVector2()), dash ? _runner.DashStored : _abilityStored, dash ? Runner.DashMax : _abilityMax, dash ? _runner.DashRefill : 1 - _abilityLeft / _abilityCooldown, TransitionAlpha);
-                Hud.CornerKey(spriteBatch, ScreenManager.MenuFont, Controls.Label(PlayerAction.Dash), sq, TransitionAlpha);
+                Hud.ChargeBar(spriteBatch, _pixel, Hud.TrayBar(AbilityRect.Location.ToVector2()), dash ? _runner.DashStored : _abilityStored, dash ? Runner.DashMax : _abilityMax, dash ? _runner.DashRefill : 1 - _abilityLeft / _abilityCooldown, hud);
+                Hud.CornerKey(spriteBatch, ScreenManager.MenuFont, Controls.Label(PlayerAction.Dash), sq, hud);
             }
 
             // Crouch hint along the bottom for the first half of the hallway, fades out as you pass the middle
@@ -963,19 +973,22 @@ namespace Runner_Game.Screens
             if (_hintTime > 0 && !Settings.Rocky)
             {
                 float fade = _hintTime * 0.8f;
-                Hud.KeyLine(spriteBatch, ScreenManager.MenuFont, "Hold", Controls.Label(PlayerAction.Smash), "to crouch", new Vector2(viewport.Width / 2, viewport.Height - 44), 0.45f, Color.White, fade * TransitionAlpha);
+                Hud.KeyLine(spriteBatch, ScreenManager.MenuFont, "Hold", Controls.Label(PlayerAction.Smash), "to crouch", new Vector2(viewport.Width / 2, viewport.Height - 44), 0.45f, Color.White, fade * hud);
             }
             _intro.DrawBars(spriteBatch, _pixel, FightCeiling + 8, TransitionAlpha);  // letterbox over everything but the boss bar and its name plate (+8 = the ceiling rock tiles hang that far down)
             // How far to the arena, a bar across the top
             // Rounded bar with a glow, how close the arena is, then the golem's health once you're in
             // Boss fight: a fat health bar with his head on the end
-            float barOpen = InArena ? _intro.BarOpen : 1;  // the boss bar's hidden till the intro pops it open
-            int barW = (int)((InArena ? 320 : 270) * barOpen), barH = InArena ? 20 : 10, barX = viewport.Width / 2 - barW / 2 - (InArena ? 20 : 0), barY = InArena ? 20 : 12;
+            float barOpen = InArena ? _intro.BarOpen : 1;  // the boss bar's hidden till the intro pops it open (beside the boss, then it flies up here)
+            var barHome = new Rectangle(viewport.Width / 2 - (InArena ? 180 : 135), InArena ? 20 : 12, InArena ? 320 : 270, InArena ? 20 : 10);
+            var barRect = InArena ? _intro.BarRect(barHome) : barHome;
+            float boing = InArena ? _intro.BarBounce : 1;  // springs tall when the intro's fill tops out
+            int barW = (int)(barRect.Width * barOpen), barH = (int)(barRect.Height * boing), barX = barRect.X, barY = barRect.Y - (barH - barRect.Height) / 2;  // opens out from its left end
             float barFill = InArena ? _intro.BarFill(_boss.BarFill) : Progress;
-            bool immune = InArena && (_boss.Immune || _boss.Roaring);
+            bool immune = InArena && (_boss.Immune || _boss.Roaring) && _intro.In <= 0;  // not during an intro
             var barColor = InArena ? (immune ? Golem.Vein : Color.Lerp(Color.Red, Color.LimeGreen, barFill)) : new Color(110, 190, 110);  // green to red like yours, cyan while shielded
-            if (barOpen > 0) Hud.Bar(spriteBatch, new Rectangle(barX, barY, barW, barH), barFill, barColor, (float)gameTime.TotalGameTime.TotalSeconds, TransitionAlpha, InArena ? BossGhost() : 0);
-            if (InArena && _intro.Tip > 0 && barFill > 0)  // cream tip on the front of each chunk as it fills
+            if (barOpen > 0) Hud.Bar(spriteBatch, new Rectangle(barX, barY, barW, barH), barFill, barColor, (float)gameTime.TotalGameTime.TotalSeconds, TransitionAlpha, InArena ? _intro.BarLead(BossGhost()) : 0);
+            if (InArena && _intro.Tip > 0 && barFill > 0)  // cream tip on the front of the fill as it flows in
                 spriteBatch.Draw(_pixel, new Rectangle(barX + Math.Max(barH, (int)(barW * barFill)) - 6, barY + 2, 5, barH - 4), BossIntro.Cream * _intro.Tip * TransitionAlpha);
             if (immune && barOpen >= 1)  // can't be hurt right now: white glow over the bar and it says so
             {
@@ -1010,8 +1023,8 @@ namespace Runner_Game.Screens
                 spriteBatch.Begin();
             }
             else if (!InArena) spriteBatch.Draw(_skull, new Vector2(barX + barW + 6, barY + 5 - 10.5f), null, Color.White * TransitionAlpha, 0f, Vector2.Zero, 3f, SpriteEffects.None, 0f);  // the lair
-            _intro.DrawPlate(spriteBatch, _pixel, TransitionAlpha);
-            Banner.Draw(spriteBatch, TransitionAlpha);
+            _intro.DrawName(spriteBatch, _pixel, TransitionAlpha);
+            Banner.Draw(spriteBatch, hud);
             RunStats.DrawCountdown(spriteBatch, big, TransitionAlpha);
             spriteBatch.End();
             if (Sweeping) GameplayScreen.DrawSweepWall(spriteBatch, _pixel, _golem.WallTexture, _sweep, 1f);  // over everything, it covered the cave (does its own Begin/End)

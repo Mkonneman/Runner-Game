@@ -9,12 +9,14 @@ namespace Runner_Game
     /// Blue cave boss. Icicles grow back along the ceiling and drop at random the whole fight.
     /// It takes turns: a swoop at you (then it hangs low catching its breath, that's when you smash it), then frost breath.
     /// At set health marks it stops for a wing gust toward the pits or an icicle rain, and can't be hurt during either. It screeches to start the fight and when it rages
+    /// A swarm of lil bats circles it the whole fight. Its swarm trick (taking turns with the breath) sends them sweeping down at you in a pattern
+    /// while it hangs up top screeching, and it can't be hurt till they're back
     /// </summary>
     public class Bat : ShapeBoss
     {
         protected override int MaxHp => 26;
         public override Color Color => new(120, 180, 255);
-        private enum State { Fly, Warn, Dive, Rest, Climb, Move, Rain, Breath, Gust }
+        private enum State { Fly, Warn, Dive, Rest, Climb, Move, Rain, Breath, Gust, Swarm }
         private State _state = State.Fly, _next;  // its swoop in is the entrance, then it's straight into the fight
         // Health left (of the full bar) where it does the gust or the rain, in order
         private static readonly (float At, State Trick)[] Marks = { (0.8f, State.Gust), (0.6f, State.Rain), (0.4f, State.Gust), (0.2f, State.Rain) };
@@ -26,6 +28,7 @@ namespace Runner_Game
         private Vector2 _from, _to, _out;      // swoop: start, lowest point (at you), where it pulls out
         private Vector2 _spot;                 // where it flies to for a trick
         private int _dives;                    // raging it swoops twice in a row
+        private int _swoopsSince;              // swoops since its last swarm or breath: the health mark tricks used to eat their turn, so 2 means one's due
         private bool _started;                 // the trick's first frame already ran
 
         // Ice spike pits in the floor (screen x, width), step in one and you fall like the caves' gaps
@@ -51,6 +54,21 @@ namespace Runner_Game
         private float _screamAt = -9;
         private const float RingSpeed = 300f;
         private float Windup => 0.7f / Pace;
+
+        // ---- Lil bats: circle it the whole fight (3, 5 raging). Its swarm trick sends them sweeping down at you in a pattern, each one
+        // warned first (glows red and shivers, its path dotted out, a ! on the floor where it hits). A swing pops one, a new one flies out of it 2.5s later
+        private sealed class Mini { public Vector2 Pos, From, To, Out; public float Wait = -1, T = -1, TargetX = float.NaN, Dir; }
+        private readonly List<Mini> _minis = new();
+        private readonly List<float> _comeback = new();  // popped ones: seconds till a new one flies out
+        private int _lastSwarm = -1;
+        private readonly ShieldField _shield = new();  // the golem's shield specks round it while the swarm's out, it can't be hurt
+        private bool _swarmNext = true;  // its tricks take turns: swarm, breath, swarm...
+        private int SwarmSize => Enraged ? 5 : 3;
+        private const float MiniR = 12f, MiniScale = 2.4f, MiniSwoop = 1.5f, MiniWarn = 0.9f;
+        private static bool Warning(Mini m) => m.Wait >= 0 && m.Wait <= MiniWarn;
+        private bool SwarmOut => _minis.Exists(m => m.Wait >= 0 || m.T >= 0);
+        private float OrbitAngle(int i) => Life * 1.6f + i * MathHelper.TwoPi / Math.Max(1, _minis.Count);
+        private Vector2 Slot(int i) => new Vector2(Pos.X, MathF.Min(Pos.Y, Floor - 170)) + new Vector2(MathF.Cos(OrbitAngle(i)) * 78, MathF.Sin(OrbitAngle(i)) * 28);  // a flat ring around it, kept up high while it rests
 
         // ---- Polish: dive afterimages, frost bursts along the breath, dust kicked up by the gust
         private readonly List<Vector2> _trail = new();
@@ -83,19 +101,19 @@ namespace Runner_Game
             var me = runner.Bounds;
             float px = me.X + me.Width / 2;
             Vector2 Loop() => new(427 + 290 * MathF.Sin(Life * 0.9f * Pace), 125 + 35 * MathF.Sin(Life * 1.8f * Pace));
-            // Crossed a health mark: drops whatever it's doing for that trick (skips any it blew past in one hit)
+            // Crossed a health mark: drops whatever it's doing for that trick (skips any it blew past in one hit), but lets a breath or swarm finish
             int crossed = _mark;
             while (crossed < Marks.Length && Hp <= Marks[crossed].At * MaxHp) crossed++;
-            if (crossed > _mark && _state is not (State.Move or State.Rain or State.Gust)) { _mark = crossed; _trail.Clear(); StartTrick(Marks[crossed - 1].Trick); }
+            if (crossed > _mark && _state is not (State.Move or State.Rain or State.Gust or State.Breath or State.Swarm)) { _mark = crossed; _trail.Clear(); StartTrick(Marks[crossed - 1].Trick); }
             bool first = !_started; _started = true;
             switch (_state)
             {
                 case State.Fly:  // big lazy figure 8 across the top
                     Pos += (Loop() - Pos) * MathF.Min(1, dt * 6);
-                    if (T > _flyFor)
+                    if (T > _flyFor && !SwarmOut)  // waits for its lil bats to get back first
                     {
-                        if (_diveNext) { Go(State.Warn); _dives = Enraged ? 2 : 1; }
-                        else StartTrick(State.Breath);
+                        if (_diveNext && _swoopsSince < 2) { Go(State.Warn); _dives = Enraged ? 2 : 1; _swoopsSince++; }
+                        else { StartTrick(_swarmNext && _minis.Count > 0 ? State.Swarm : State.Breath); _swarmNext = !_swarmNext; _swoopsSince = 0; }
                     }
                     break;
                 case State.Warn:  // stops dead with a ! and shivers
@@ -181,6 +199,12 @@ namespace Runner_Game
                     break;
                 }
 
+                case State.Swarm:  // hangs up top screeching (can't be hurt) while its lil bats sweep down at you, done once they're all back
+                    Pos += (_spot - Pos) * MathF.Min(1, dt * 5);
+                    if (first) { Screech(); Sfx.Play("bat_screech", 0.7f); SendSwarm(px); }
+                    if (T > 1f && !SwarmOut) Rested();
+                    break;
+
                 case State.Gust:  // beats its wings hard, the wind shoves you out toward the edge (and the pits)
                     Pos += (_spot - Pos) * MathF.Min(1, dt * 5);
                     if (first) _gustDir = px == 427 ? 1 : MathF.Sign(px - 427);
@@ -197,6 +221,8 @@ namespace Runner_Game
             }
 
             UpdateIce(dt, px, me, hurt);
+            UpdateSwarm(dt, px, me, hurt);
+            _shield.Update(dt, _state == State.Swarm, Pos, Radius + 34);
 
             // Frost strips: hurt while you stand on one
             for (int i = _frost.Count - 1; i >= 0; i--)
@@ -245,6 +271,7 @@ namespace Runner_Game
             switch (_next)
             {
                 case State.Rain: _spot = new Vector2(427, 110); break;
+                case State.Swarm: _spot = new Vector2(427, 110); break;
                 case State.Gust: _spot = new Vector2(427, 170); break;
                 case State.Breath:
                     _breathDir = RandomHelper.Next(0, 1) == 0 ? 1 : -1;  // side it breathes from, toward the middle
@@ -256,8 +283,58 @@ namespace Runner_Game
         }
         public override bool Open => _state == State.Rest;  // catching its breath, best time to hit it
         protected override float DamageScale => _state == State.Rest || Pos.Y > Floor - 110 ? 1f : 0.5f;  // up high it only takes half, down low by you it's full
-        public override bool Immune => _state is State.Gust or State.Rain || _state == State.Move && _next is State.Gust or State.Rain;  // the health mark tricks
+        public override bool Immune => _state is State.Gust or State.Rain or State.Swarm || _state == State.Move && _next is State.Gust or State.Rain or State.Swarm;  // the health mark tricks and the swarm
         private void Rested() { Go(State.Fly); _flyFor = 0.9f / Pace; _diveNext = true; }
+
+        private void UpdateSwarm(float dt, float px, CollisionExercise.Collisions.BoundingRectangle me, Action<string> hurt)
+        {
+            for (int k = _minis.Count + _comeback.Count; k < SwarmSize; k++) _comeback.Add(0.3f + 0.25f * (k - _minis.Count));  // fight start, or the rage cleared them: they fly out one by one
+            for (int i = _comeback.Count - 1; i >= 0; i--)  // a new one flies out from beside it
+                if ((_comeback[i] -= dt) <= 0) { _comeback.RemoveAt(i); _minis.Add(new Mini { Pos = Pos + new Vector2(RandomHelper.NextFloat(-24, 24), 10) }); Fx?.Play(SpriteFx.Kind.Dust, Pos, 1.4f, new Color(90, 110, 170)); }
+
+            for (int i = 0; i < _minis.Count; i++)
+            {
+                var m = _minis[i];
+                if (m.Wait >= 0)
+                {
+                    if ((m.Wait -= dt) <= MiniWarn && float.IsNaN(m.TargetX)) m.TargetX = MathHelper.Clamp(px, 70, 784);  // a chain one picks you out as its warning starts
+                    if (Warning(m))
+                    {
+                        float dir = m.Dir != 0 ? m.Dir : m.TargetX >= m.Pos.X ? 1 : -1;
+                        m.To = new Vector2(m.TargetX, Floor - 34); m.Out = new Vector2(m.TargetX + dir * 260, Floor - 160);
+                    }
+                    if (m.Wait < 0) { m.Wait = -1; m.T = 0; m.From = m.Pos; Sfx.Play("bat_screech", 0.35f, 0.7f); }  // off it goes, down through its spot and up the far side
+                }
+                if (m.T >= 0)
+                {
+                    m.T += dt * Pace / MiniSwoop;
+                    m.Pos = Curve(m.From, m.To, m.Out, MathF.Min(1, m.T));
+                    if (new CollisionExercise.Collisions.BoundingCircle(m.Pos, MiniR * 0.8f).CollidesWith(me)) Hit(hurt, "hit", m.Pos.X);
+                    if (m.T >= 1) { m.T = -1; m.TargetX = float.NaN; }
+                }
+                else m.Pos += (Slot(i) - m.Pos) * MathF.Min(1, dt * 4);  // circling it
+            }
+        }
+
+        // The swarm trick's pattern: a chain one after another (each aimed at you as its warning starts), a crossfire (they cross over
+        // you from both sides) or a spread (all at once, landing spread out around you)
+        private void SendSwarm(float px)
+        {
+            int pattern; do pattern = RandomHelper.Next(0, 2); while (pattern == _lastSwarm);
+            _lastSwarm = pattern;
+            for (int i = 0; i < _minis.Count; i++)
+            {
+                var m = _minis[i];
+                float off = i - (_minis.Count - 1) / 2f, go = MiniWarn + 0.4f;  // the screech first, then the warnings
+                switch (pattern)
+                {
+                    case 0: m.Wait = go + i * 0.8f / Pace; m.TargetX = float.NaN; m.Dir = 0; break;
+                    case 1: m.Wait = go + i / 2 * 0.5f / Pace; m.Dir = i % 2 == 0 ? -1 : 1; m.TargetX = MathHelper.Clamp(px - m.Dir * 70, 70, 784); break;
+                    default: m.Wait = go; m.TargetX = MathHelper.Clamp(px + off * 100, 70, 784); m.Dir = 0; break;
+                }
+            }
+        }
+        private void Poof(Vector2 at) { Fx?.Play(SpriteFx.Kind.Dust, at, 1.3f, new Color(70, 80, 120)); Fx?.Play(SpriteFx.Kind.SparkSmall, at, 1.4f, Rim); }
 
         private void UpdateIce(float dt, float px, CollisionExercise.Collisions.BoundingRectangle me, Action<string> hurt)
         {
@@ -301,6 +378,12 @@ namespace Runner_Game
 
         public override void Sweep(Vector2 point, float reach, Action<Vector2> fistBroken, Func<Vector2, float, bool> inSwing = null)
         {
+            for (int i = _minis.Count - 1; i >= 0; i--)  // lil bats pop, a new one comes out of it in a bit
+                if (inSwing?.Invoke(_minis[i].Pos, MiniR) ?? Vector2.Distance(_minis[i].Pos, point) < reach + MiniR)
+                {
+                    fistBroken(_minis[i].Pos); Poof(_minis[i].Pos); Sfx.Play("bat_screech", 0.25f, 0.9f);
+                    _minis.RemoveAt(i); _comeback.Add(2.5f);
+                }
             for (int i = _ice.Count - 1; i >= 0; i--)  // only falling ones: swinging at it up by the ceiling used to burst the hanging ones into rock debris
             {
                 var ice = _ice[i];
@@ -310,7 +393,7 @@ namespace Runner_Game
                 _ice.RemoveAt(i);
             }
         }
-        protected override void ClearHazards() { _ice.RemoveAll(i => i.Falling || i.Slot < 0); _frost.Clear(); _rings.Clear(); _trail.Clear(); }
+        protected override void ClearHazards() { _ice.RemoveAll(i => i.Falling || i.Slot < 0); _frost.Clear(); _rings.Clear(); _trail.Clear(); foreach (var m in _minis) Poof(m.Pos); _minis.Clear(); _comeback.Clear(); }  // the swarm too (raging it calls a bigger one)
 
         // ---- Look: dark navy ice bat with a black outline, cyan rims, pale belly
         private static readonly Color Ink = new(8, 12, 28), Wing = new(34, 52, 98), WingTop = new(62, 92, 150), Fur = new(70, 104, 168), Belly = new(140, 186, 230), Rim = new(120, 220, 245);
@@ -331,7 +414,7 @@ namespace Runner_Game
                     Box(sb, Pos.X + MathF.Cos(ang) * (34 + T * 420), Pos.Y + MathF.Sin(ang) * (34 + T * 420), 3, 3, Rim * (1 - T / 0.45f) * alpha);
             bool resting = _state == State.Rest;
             float flap = resting ? -0.2f : MathF.Sin(Life * (_state is State.Dive or State.Gust ? 30 : 14));  // wings flap fast on the dive and the gust, droop when resting
-            bool winding = _state == State.Warn || (_state is State.Rain or State.Breath or State.Gust && T < Windup);
+            bool winding = _state == State.Warn || (_state is State.Rain or State.Breath or State.Gust or State.Swarm && T < Windup);
             float shiver = winding ? MathF.Sin(Life * 80) * 3 : 0;
             if (_state == State.Warn && !Settings.Rocky)  // the swoop it's about to do, dotted, following you till it goes
             {
@@ -343,7 +426,12 @@ namespace Runner_Game
                 }
                 FloorMark(sb, to.X, 30, T / (0.6f / Pace), alpha, false);
             }
+            DrawMinis(sb, alpha, false);  // the ones round the back of the ring
             DrawBat(sb, Pos + new Vector2(shiver, 0), flap, alpha * fade);
+            if (_state == State.Swarm)  // shielded: a blue bubble (bright for a blink when you bonk it) with specks
+                Circle(sb, Pos, Radius + 34 + MathF.Sin(Life * 5) * 3, Golem.Vein * (Bonk > 0 ? 0.4f : 0.2f) * alpha);
+            _shield.Draw(sb, null, Pixel, false, Pos, Radius + 34, false, alpha);
+            DrawMinis(sb, alpha, true);
             if (winding) Warn(sb, Pos - new Vector2(0, Radius + 40), alpha);
             if (resting && !Dying)  // dizzy stars over its head: smash it now
                 for (int k = 0; k < 3; k++)
@@ -393,6 +481,32 @@ namespace Runner_Game
             Box(sb, at.X - 12 * s, at.Y - 8 * s, 6 * s, 5 * s, eye * a); Box(sb, at.X + 6 * s, at.Y - 8 * s, 6 * s, 5 * s, eye * a);
             if (mouth) Circle(sb, at + new Vector2(0, 12) * s, 8 * s, Ink * a);  // screaming / breathing
             Spike(sb, at.X - 6 * s, at.Y + 9 * s, 5 * s, -8 * s, Color.White * a); Spike(sb, at.X + 6 * s, at.Y + 9 * s, 5 * s, -8 * s, Color.White * a);  // fangs
+        }
+
+        // Lil bats: smaller copies of its art, darker round the back of the ring, glowing red and shivering before they go
+        private void DrawMinis(SpriteBatch sb, float alpha, bool front)
+        {
+            for (int i = 0; i < _minis.Count; i++)
+            {
+                var m = _minis[i];
+                bool ready = Warning(m), inFront = ready || m.T >= 0 || MathF.Sin(OrbitAngle(i)) >= 0;
+                if (inFront != front) continue;
+                if (ready)  // its whole swoop dotted out, a filling floor bar with a ! where it hits, and a red glow on it
+                {
+                    if (!Settings.Rocky)
+                        for (float k = 0.05f; k < 1; k += 0.05f)
+                        {
+                            var d = Curve(m.Pos, m.To, m.Out, k);
+                            Box(sb, d.X - 2, d.Y - 2, 4, 4, Color.Red * (0.4f + 0.3f * MathF.Sin(Life * 20 - k * 12)) * alpha);
+                        }
+                    FloorMark(sb, m.To.X, 22, 1 - m.Wait / MiniWarn, alpha);
+                    Circle(sb, m.Pos, MiniR * 2.2f, Color.Red * (0.25f + 0.15f * MathF.Sin(Life * 20)) * alpha);
+                }
+                var at = m.Pos + (ready ? new Vector2(MathF.Sin(Life * 80 + i) * 2, 0) : Vector2.Zero);
+                var tint = ready ? Color.Lerp(Color.White, Color.Red, 0.45f + 0.25f * MathF.Sin(Life * 20)) : inFront ? Color.White : Color.Lerp(Color.White, Ink, 0.35f);
+                if (Art != null) sb.Draw(Art, at, new Rectangle((int)(Life * (m.T >= 0 ? 24 : 14) + i * 2) % 5 * CellW, 0, CellW, CellH), tint * alpha, 0f, new Vector2(CellW / 2f, 8), MiniScale, SpriteEffects.None, 0f);
+                else { Circle(sb, at, MiniR + 2, Ink * alpha); Circle(sb, at, MiniR, Color.Lerp(Fur, tint, 0.4f) * alpha); }
+            }
         }
 
         // Pits: the arena lays the cave's gap tiles (rounded edges each side), the same pit ice as the caves sits inside them

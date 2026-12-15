@@ -48,38 +48,73 @@ namespace Runner_Game.Screens
             ("Vine and dine", 0.70f, 2, new[] { (Ob.Vine, 0f), (Ob.Diamonds, 1.2f), (Ob.Arc, 1.0f) }),
         };
 
-        // World speed per cave: each cave speeds up as you go (+CaveRamp by its end), the next one drops back a bit
-        // but starts CaveStep higher than the last one did. Story: 0.8 -> 1.3, 1.0 -> 1.5, 1.2 -> 1.7. Endless keeps stepping up forever.
-        // The cave clock is real time, so caves last the same no matter how fast it gets
+        // World speed per cave: each cave speeds up as you go, the next one drops back a bit then climbs again.
+        // Story (speed start -> end, difficulty start -> end): blue and ember climb hard, moss and the void climb gentler so neither turns into
+        // a wall (moss used to hit 1.7 and the void sat at the very top the whole way). Endless steps up CaveStep a cave forever.
+        // The cave clock is real time, so caves last the same no matter how fast it gets. Public for the logic tests
         private const float StartPace = 0.8f, CaveStep = 0.2f, CaveRamp = 0.5f;
-        private static float StoryEnd => CaveZones.ZoneLength * CaveZones.StoryCount;  // past here (the end of the story caves) the speed holds
-        private static float PaceAt(float t)
+        private static readonly (float Pace0, float Pace1, float Diff0, float Diff1)[] StoryRamp =
         {
-            if (!CaveZones.Endless && t >= StoryEnd) return StartPace + CaveStep * (CaveZones.StoryCount - 1) + CaveRamp;
+            (0.8f, 1.3f, 0f, 0.33f),     // blue
+            (1.0f, 1.5f, 0.33f, 0.67f),  // ember
+            (1.2f, 1.5f, 0.55f, 0.8f),   // moss
+            (1.3f, 1.6f, 0.65f, 0.9f),   // the void
+        };
+        // Which story cave the clock's in and how far through it (past the void's end it holds there)
+        private static (int Cave, float F) StoryAt(float t)
+        {
+            float z = MathF.Max(0, t) / CaveZones.ZoneLength;
+            int c = Math.Min((int)z, StoryRamp.Length - 1);
+            return (c, MathF.Min(1, z - c));
+        }
+        public static float StoryDifficulty(float t) { var (c, f) = StoryAt(t); return MathHelper.Lerp(StoryRamp[c].Diff0, StoryRamp[c].Diff1, f); }
+        public static float PaceAt(float t)
+        {
+            if (!CaveZones.Endless) { var (c, f) = StoryAt(t); return MathHelper.Lerp(StoryRamp[c].Pace0, StoryRamp[c].Pace1, f); }
             float z = MathF.Max(0, t) / CaveZones.ZoneLength; int k = (int)z;
             return StartPace + CaveStep * k + CaveRamp * (z - k);
         }
         private float Pace => PaceAt(_scrollTime);
 
         // How far the floor has gone (in SpikeSpeed seconds) after t seconds on the clock: the area under the pace
-        private static float Travelled(float t)
+        public static float Travelled(float t)
         {
             float Z = CaveZones.ZoneLength;
-            if (!CaveZones.Endless && t > StoryEnd) return Travelled(StoryEnd) + (t - StoryEnd) * PaceAt(StoryEnd);
-            float z = MathF.Max(0, t) / Z; int k = (int)z; float f = z - k;
+            t = MathF.Max(0, t);
+            if (!CaveZones.Endless)  // every finished cave (its average speed), then the part of this one (the void runs on at its end speed)
+            {
+                float d = 0;
+                for (int c = 0; c < StoryRamp.Length; c++)
+                {
+                    var (p0, p1, _, _) = StoryRamp[c];
+                    float f = c == StoryRamp.Length - 1 ? t / Z - c : MathF.Min(1, t / Z - c);
+                    if (f <= 0) break;
+                    d += Z * (f <= 1 ? p0 * f + (p1 - p0) / 2 * f * f : (p0 + p1) / 2 + (f - 1) * p1);
+                }
+                return d;
+            }
+            float z = t / Z; int k = (int)z; float g = z - k;
             float whole = Z * (k * (StartPace + CaveRamp / 2) + CaveStep * k * (k - 1) / 2);  // every finished cave
-            return whole + Z * ((StartPace + CaveStep * k) * f + CaveRamp / 2 * f * f);
+            return whole + Z * ((StartPace + CaveStep * k) * g + CaveRamp / 2 * g * g);
         }
         // The other way: the clock time when the floor reaches distance d
-        private static float ClockAt(float d)
+        public static float ClockAt(float d)
         {
             float Z = CaveZones.ZoneLength;
             d = MathF.Max(0, d);
-            if (!CaveZones.Endless && d > Travelled(StoryEnd)) return StoryEnd + (d - Travelled(StoryEnd)) / PaceAt(StoryEnd);
+            if (!CaveZones.Endless)
+                for (int c = 0; c < StoryRamp.Length; c++)
+                {
+                    var (p0, p1, _, _) = StoryRamp[c];
+                    float whole = Z * (p0 + p1) / 2, r = p1 - p0, u = d / Z;
+                    if (d >= whole && c < StoryRamp.Length - 1) { d -= whole; continue; }
+                    if (d >= whole) return (c + 1) * Z + (d - whole) / p1;  // past the void's end, at its end speed
+                    return (c + (r > 0 ? (-p0 + MathF.Sqrt(p0 * p0 + 2 * r * u)) / r : u / p0)) * Z;  // solves p0*f + r/2*f^2 = u
+                }
             int k = 0;
             while (Travelled((k + 1) * Z) <= d) k++;
-            float p0 = StartPace + CaveStep * k, u = (d - Travelled(k * Z)) / Z;
-            return (k + (-p0 + MathF.Sqrt(p0 * p0 + 2 * CaveRamp * u)) / CaveRamp) * Z;  // solves p0*f + CaveRamp/2*f^2 = u
+            float q0 = StartPace + CaveStep * k, v = (d - Travelled(k * Z)) / Z;
+            return (k + (-q0 + MathF.Sqrt(q0 * q0 + 2 * CaveRamp * v)) / CaveRamp) * Z;  // solves q0*f + CaveRamp/2*f^2 = v
         }
         // FloorScroll at the start of cave k (where its wall sweeps by)
         private float ZoneFloor(int k) => SpikeSpeed * Travelled(k * CaveZones.ZoneLength);

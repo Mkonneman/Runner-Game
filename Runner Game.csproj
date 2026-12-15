@@ -5,6 +5,7 @@
     <RollForward>Major</RollForward>
     <!-- release build ships precompiled, so screens and boss fights don't stall compiling code the first time they open -->
     <PublishReadyToRun>true</PublishReadyToRun>
+    <InvariantGlobalization Condition="$(RuntimeIdentifier.StartsWith('linux'))">true</InvariantGlobalization>  <!-- some Linux distros don't ship ICU, the game doesn't need it -->
     <TieredCompilation>false</TieredCompilation>
     <!-- local only stuff (builds, release zips, logs, mockups) stays out of the project so it looks like a fresh clone -->
     <DefaultItemExcludes>$(DefaultItemExcludes);publish/**;releases/**;logs/**;shots/**;Content/bin/**;Content/obj/**</DefaultItemExcludes>
