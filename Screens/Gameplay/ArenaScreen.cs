@@ -98,7 +98,7 @@ namespace Runner_Game.Screens
 
         // His ability from Gear comes back for the golem fight (dash is handled by Runner)
         private ItemId? _ability;
-        private Texture2D _abilityIcon, _rocketTexture;
+        private Texture2D _abilityIcon, _rocketTexture, _lantern;  // the cave lantern lights the hallway
         private float _abilityCooldown, _abilityLeft, _bubbleLeft, _slowLeft;
         private int _abilityStored = 1, _abilityMax = 1;  // charges (maxed Rocket Launcher holds 2)
         private readonly MiniGolem _pet = new();          // Mini Golem pet
@@ -209,6 +209,7 @@ namespace Runner_Game.Screens
                 shape.Pixel = _pixel; shape.Font = ScreenManager.BigFont; shape.Fx = _fx; shape.Dust = _dust;
                 shape.Icicle = _content.Load<Texture2D>("Images/Gameplay/icicle");
                 ShapeBoss.Floor = FloorY + ArenaDrop;
+                ShapeBoss.Ground = Ground + ArenaDrop;  // his feet, same as the runner's GroundY on the flat arena floor
                 shape.Landed = () => { Shake(3.5f, 0.3f); _thudSound.PlaySfx(0.9f, -0.4f, 0f); };
                 shape.Knock = fromX => { if (_hurtTime >= 1f) _runner.Knock((_runner.Position.X < fromX ? -1 : 1) * 650); };  // only when the hit actually landed, same shove as the golem
                 if (shape is Dragon dragon) { dragon.PipeArt = _content.Load<Texture2D>("Images/Boss/dragon_pipes"); dragon.Bones = _content.Load<Texture2D>("Images/Boss/dragon_bone"); dragon.Glow = _content.Load<Texture2D>("Images/Particles/particle"); }
@@ -224,6 +225,7 @@ namespace Runner_Game.Screens
             _abilityStored = _abilityMax = Shop.AbilityCharges(_ability);
             _abilityIcon = _ability == null ? null : _ability == ItemId.Dash ? _content.Load<Texture2D>("Images/HUD/CooldownShiftButton") : _content.Load<Texture2D>("Images/HUD/ability_" + System.IO.Path.GetFileName(Shop.Get(_ability.Value).Icon));
             _rocketTexture = _content.Load<Texture2D>("Images/Gameplay/rocket");
+            _lantern = _content.Load<Texture2D>("Images/Gameplay/lantern");
             _bubbleSound = _content.Load<SoundEffect>("Audio/Sfx/bubble");
 
             _runner = new Runner();
@@ -279,6 +281,12 @@ namespace Runner_Game.Screens
 
         // 0 in the narrow passage, 1 in the arena, the floor drops back down to cave height over the last stretch
         private const float OpenLength = 600f;
+        // The cave lantern on his back hip (shrinks with him), and how dark the hallway is around it: lit up once the arena opens
+        private float LanternScale => _runner.Scale / 4f;
+        private Vector2 LanternHandle() => new(_runner.Bounds.X + _runner.Bounds.Width / 2 - 14 * LanternScale * (_runner.FlipToFacing ? _runner.Facing : 1), _runner.Bounds.Y + _runner.Bounds.Height * 0.53f);
+        private float LanternSwing => 0.12f * MathF.Sin(_time * 9f);
+        private float HallDark => Flat ? 0 : 0.55f * (1 - Opening(_runner.Position.X + _scroll));
+
         private static float Opening(float worldX)
         {
             float t = MathHelper.Clamp((worldX - (HallLength - OpenLength)) / OpenLength, 0, 1);
@@ -858,6 +866,10 @@ namespace Runner_Game.Screens
 
 
             _fx.Draw(spriteBatch, TransitionAlpha, true);  // floor effects behind him and the golem
+            // Shadows under the boulders, rockets and the flying pet (the bosses draw their own)
+            foreach (var (pos, radius, _, _) in _boulders) Hud.DropShadow(spriteBatch, pos.X, Ground + Stepped(pos.X + _scroll), pos.Y + radius, radius * 2.2f, TransitionAlpha);
+            foreach (var (pos, angle) in _rockets) Hud.DropShadow(spriteBatch, pos.X - MathF.Cos(angle) * _rocketTexture.Width * 0.65f, Ground + Stepped(pos.X + _scroll), pos.Y + 6, 44, TransitionAlpha);  // pos is the nose
+            if (_flyer.Out) Hud.DropShadow(spriteBatch, _flyer.Pos.X, Ground + Stepped(_flyer.Pos.X + _scroll), _flyer.Pos.Y + 12, 34, TransitionAlpha);
             ShapeBoss.View = shake;
             _golem.Sky = _intro.Sky;  // up out of sight till he drops in
             if (Flat || HallLength - _scroll + _golem.X < viewport.Width + 200) _boss.Draw(spriteBatch, TransitionAlpha);
@@ -866,6 +878,7 @@ namespace Runner_Game.Screens
             _skinFx.Draw(spriteBatch, _pixel, TransitionAlpha);  // skin particles behind him, a lil see-through
             if (MiniGolem.Active) _pet.Draw(spriteBatch, _runner.Bounds.Height, TransitionAlpha, _disc);
             if (FlyingPet.Worn != null) _flyer.Draw(spriteBatch, _runner.Bounds.Height, TransitionAlpha);
+            if (!Flat) spriteBatch.Draw(_lantern, LanternHandle(), null, Color.White * TransitionAlpha, LanternSwing, new Vector2(_lantern.Width / 2f, 0), LanternScale, SpriteEffects.None, 0f);  // drawn first so he covers part of it
             if (_hurtTime <= 0 || Settings.CalmFlash || (int)(_hurtTime * 10) % 2 == 0)  // reduce flashing: no blink, a steady fade instead
             {
                 float up = MathHelper.Clamp((_runner.GroundY - _runner.Position.Y) / 300f, 0, 1), sw = 56 * (1 - up * 0.5f), sh = 10 * (1 - up * 0.5f);
@@ -920,6 +933,22 @@ namespace Runner_Game.Screens
             _crash.Draw(gameTime);
             _gems.TransformMatrix = shake;
             _gems.Draw(gameTime);
+
+            // Hallway: dark but for his lantern like the caves, lifting as the arena opens up
+            float dark = HallDark;
+            if (dark > 0.01f)
+            {
+                var flame = LanternHandle() + new Vector2(-MathF.Sin(LanternSwing), MathF.Cos(LanternSwing)) * 26 * LanternScale;
+                spriteBatch.Begin(transformMatrix: shake);
+                Hud.Darkness(spriteBatch, _pixel, flame, GameplayScreen.LightWidth * 1.15f, GameplayScreen.LightRadius * 1.15f, new Color(4, 8, 24) * dark * TransitionAlpha);
+                spriteBatch.End();
+                spriteBatch.Begin(blendState: BlendState.Additive, transformMatrix: shake);  // warm flickering halo around the flame
+                float glow = (0.85f + 0.1f * MathF.Sin(_time * 13) + 0.05f * MathF.Sin(_time * 29)) * dark / 0.55f * TransitionAlpha;
+                spriteBatch.Draw(_golem.Glow, flame, null, new Color(255, 150, 50) * 0.6f * glow, 0f, new Vector2(8), 14f, SpriteEffects.None, 0f);
+                spriteBatch.Draw(_golem.Glow, flame, null, new Color(255, 190, 90) * glow, 0f, new Vector2(8), 6f, SpriteEffects.None, 0f);
+                spriteBatch.Draw(_golem.Glow, flame, null, new Color(255, 235, 150) * glow, 0f, new Vector2(8), 2.5f, SpriteEffects.None, 0f);
+                spriteBatch.End();
+            }
 
             // Cut the top and bottom off so the passage is a narrow band (HUD sits on the top bar)
             spriteBatch.Begin();

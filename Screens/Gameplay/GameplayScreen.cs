@@ -1699,37 +1699,14 @@ namespace Runner_Game.Screens
 
         }
 
-        private Texture2D _darkHole;  // black with a soft see-through circle in the middle
-        private const float LightRadius = 450f, LightWidth = 820f;  // tall enough for jumps, a bit tighter around him
+        public const float LightRadius = 450f, LightWidth = 820f;  // tall enough for jumps, a bit tighter around him (the hallway uses it too)
         private static readonly (float Dark, float Size)[] CaveLight = { (0.45f, 1.3f), (0.6f, 1.15f), (0.74f, 1f), (0.77f, 1f) };  // blue, ember, moss, void (darkest, but you can still see)
 
         private void DrawDarkness(SpriteBatch spriteBatch, Vector2 light, Matrix shake)
         {
-            if (_darkHole == null)
-            {
-                const int N = 128;
-                var data = new Color[N * N];
-                for (int y = 0; y < N; y++)
-                    for (int x = 0; x < N; x++)
-                    {
-                        float d = Vector2.Distance(new Vector2(x + 0.5f, y + 0.5f), new Vector2(N / 2f)) / (N / 2f);
-                        data[y * N + x] = Color.Black * MathHelper.SmoothStep(0, 1, MathHelper.Clamp((d - 0.3f) / 0.7f, 0, 1));
-                    }
-                _darkHole = new Texture2D(ScreenManager.GraphicsDevice, N, N);
-                _darkHole.SetData(data);
-            }
             var (dark, size) = CaveLight[CaveZones.Kind(CaveZones.At(_scrollTime).From)];
-            var color = new Color(4, 8, 24) * dark * TransitionAlpha;
-            float rw = LightWidth * size, rh = LightRadius * size;
-            var hole = new Rectangle((int)(light.X - rw), (int)(light.Y - rh), (int)rw * 2, (int)rh * 2);  // stretched into a wide oval
-            var screen = new Rectangle(-60, -60, Game1.VirtualWidth + 120, Game1.VirtualHeight + 120);  // extra so shake never shows an edge
             spriteBatch.Begin(transformMatrix: shake);
-            spriteBatch.Draw(_darkHole, hole, color);
-            // Plain dark everywhere the circle doesn't reach
-            spriteBatch.Draw(_pixel, new Rectangle(screen.X, screen.Y, screen.Width, Math.Max(0, hole.Y - screen.Y)), color);
-            spriteBatch.Draw(_pixel, new Rectangle(screen.X, hole.Bottom, screen.Width, Math.Max(0, screen.Bottom - hole.Bottom)), color);
-            spriteBatch.Draw(_pixel, new Rectangle(screen.X, hole.Y, Math.Max(0, hole.X - screen.X), hole.Height), color);
-            spriteBatch.Draw(_pixel, new Rectangle(hole.Right, hole.Y, Math.Max(0, screen.Right - hole.Right), hole.Height), color);
+            Hud.Darkness(spriteBatch, _pixel, light, LightWidth * size, LightRadius * size, new Color(4, 8, 24) * dark * TransitionAlpha);
             spriteBatch.End();
         }
 
@@ -1952,6 +1929,9 @@ namespace Runner_Game.Screens
             }
 
             foreach (var b in _bolders) DropShadow(b.Bounds.Center.X, b.Bounds.Center.Y + b.Bounds.Radius, b.Bounds.Radius * 2.2f);
+            foreach (var d in _diamonds) DropShadow(d.X, d.Y + 10, 22);
+            foreach (var (r, a) in _rockets) DropShadow(r.X - MathF.Cos(a) * _rocketTexture.Width * 0.65f, r.Y + 6, 44);  // r is the nose, the body trails behind it
+            if (_flyer.Out) DropShadow(_flyer.Pos.X, _flyer.Pos.Y + 12, 34);
 
             // Dust trails first so the rocks sit in front of them
             spriteBatch.End();

@@ -321,6 +321,7 @@ namespace Runner_Game
             if (_whipLen > 0) VineArt.Draw(sb, Pixel, s => new Vector2(RootX - s * _whipLen, Floor - 15 + MathF.Sin(s * 14 - Life * 25) * 3 * s), 1, 14, 6, 1, 0, alpha, 1);
             foreach (var (p, v) in _seeds)  // red bar where each one lands, then the seed spinning
             {
+                Shadow(sb, p, 10, alpha);
                 float t = (-v.Y + MathF.Sqrt(MathF.Max(0, v.Y * v.Y + 2 * SeedGravity * (Floor - 6 - p.Y)))) / SeedGravity;
                 FloorMark(sb, p.X + v.X * t, 24, 1 - t / SeedFlight, alpha, false);
                 if (Thorns != null) sb.Draw(Thorns, p, SeedSrc, Color.White * alpha, Life * 9, SeedSrc.Size.ToVector2() / 2, 1f, SpriteEffects.None, 0f);

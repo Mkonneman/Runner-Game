@@ -20,6 +20,8 @@ namespace Runner_Game
         private Texture2D _bat, _skull;
         private Vector2 _pos;
         private bool _placed, _faceLeft;
+        public bool Out => _placed && Worn != null && _bat != null;  // flying around (for its shadow)
+        public Vector2 Pos => _pos;
         private float _t, _heal, _glow;
 
         public void Load(ContentManager content)

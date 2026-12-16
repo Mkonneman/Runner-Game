@@ -32,6 +32,7 @@ namespace Runner_Game
     public abstract class ShapeBoss : IBoss
     {
         public static float Floor = 452f;                        // arena floor top on screen (the arena sets it, the bat's sits higher)
+        public static float Ground = 459f;                       // where your feet stand, a bit under the tile top (shadows go here)
         protected const float Left = 30f, Right = 824f, Ceiling = 40f;
         protected abstract int MaxHp { get; }
         public abstract Color Color { get; }                     // his main color (bar head, sparks)
@@ -146,6 +147,9 @@ namespace Runner_Game
         // ---- drawing helpers (flash tint, boxes, circles, spikes, lines)
         protected virtual float RageRed => 0.25f;  // how red it goes raging
         protected Color Flash(Color c) => HitFlash > 0 ? new Color(255, 150, 150) : Bonk > 0 ? (Settings.CalmFlash ? Color.Lerp(c, Color.White, 0.4f) : Color.White) : Enraged ? Color.Lerp(c, Color.Red, RageRed + 0.1f * MathF.Sin(Life * 8)) : c;
+        // Shadow on the floor under something in the air (r = its radius), none where there's no floor
+        protected void Shadow(SpriteBatch sb, Vector2 at, float r, float alpha) { if (Solid(at.X)) Hud.DropShadow(sb, at.X, Ground, at.Y + r, r * 2.2f, alpha); }
+        protected virtual bool Solid(float x) => true;  // the bat's pits aren't
         protected void Box(SpriteBatch sb, float x, float y, float w, float h, Color c) => sb.Draw(Pixel, new Rectangle((int)x, (int)y, (int)MathF.Max(1, w), (int)MathF.Max(1, h)), c);
         protected void Circle(SpriteBatch sb, Vector2 center, float r, Color c)
         {

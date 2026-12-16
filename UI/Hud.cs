@@ -373,5 +373,39 @@ namespace Runner_Game
             Make(spriteBatch.GraphicsDevice);
             spriteBatch.Draw(_soft, center, null, color, 0f, new Vector2(16), size / 32f, SpriteEffects.None, 0f);
         }
+
+        // Dark oval on the floor under something in the air (floor = the floor's y there, bottom = its lowest point), wider and darker as it gets close
+        public static void DropShadow(SpriteBatch spriteBatch, float x, float floor, float bottom, float width, float alpha)
+        {
+            float k = 1 - MathHelper.Clamp((floor - bottom) / 480f, 0, 1), w = width * (0.65f + 0.35f * k);
+            Glow(spriteBatch, new Vector2(x, floor - 2), new Vector2(w, w * 0.2f), Color.Black * (0.3f + 0.4f * k) * alpha);  // soft edged, so darker than the caves' and still there from way up
+        }
+
+        private static Texture2D _darkHole;  // black with a soft see-through circle in the middle
+        // Dims everything but a soft oval of light (rw / rh = half its width / height) around light, in a batch that's already begun
+        public static void Darkness(SpriteBatch spriteBatch, Texture2D pixel, Vector2 light, float rw, float rh, Color color)
+        {
+            if (_darkHole == null)
+            {
+                const int N = 128;
+                var data = new Color[N * N];
+                for (int y = 0; y < N; y++)
+                    for (int x = 0; x < N; x++)
+                    {
+                        float d = Vector2.Distance(new Vector2(x + 0.5f, y + 0.5f), new Vector2(N / 2f)) / (N / 2f);
+                        data[y * N + x] = Color.Black * MathHelper.SmoothStep(0, 1, MathHelper.Clamp((d - 0.3f) / 0.7f, 0, 1));
+                    }
+                _darkHole = new Texture2D(spriteBatch.GraphicsDevice, N, N);
+                _darkHole.SetData(data);
+            }
+            var hole = new Rectangle((int)(light.X - rw), (int)(light.Y - rh), (int)rw * 2, (int)rh * 2);  // stretched into a wide oval
+            var screen = new Rectangle(-60, -60, Game1.VirtualWidth + 120, Game1.VirtualHeight + 120);  // extra so shake never shows an edge
+            spriteBatch.Draw(_darkHole, hole, color);
+            // Plain dark everywhere the circle doesn't reach
+            spriteBatch.Draw(pixel, new Rectangle(screen.X, screen.Y, screen.Width, Math.Max(0, hole.Y - screen.Y)), color);
+            spriteBatch.Draw(pixel, new Rectangle(screen.X, hole.Bottom, screen.Width, Math.Max(0, screen.Bottom - hole.Bottom)), color);
+            spriteBatch.Draw(pixel, new Rectangle(screen.X, hole.Y, Math.Max(0, hole.X - screen.X), hole.Height), color);
+            spriteBatch.Draw(pixel, new Rectangle(hole.Right, hole.Y, Math.Max(0, screen.Right - hole.Right), hole.Height), color);
+        }
     }
 }

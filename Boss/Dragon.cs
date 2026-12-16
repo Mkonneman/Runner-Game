@@ -432,6 +432,9 @@ namespace Runner_Game
                     Circle(sb, at, r, Color.Lerp(FireOut, FireMid, u) * u * alpha);  // fades out toward the tail
                     Circle(sb, at, r * 0.45f, FireCore * u * alpha);
                 }
+            foreach (var (head, _) in _bursts) Shadow(sb, new Vector2(head, WallY), 16, alpha);
+            foreach (var (b, _, _) in _balls) Shadow(sb, b, BallR, alpha);
+            foreach (var (b, _, _, _) in _spit) Shadow(sb, b, SpitR, alpha);
             foreach (var (b, v, age) in _balls)  // puff up as they come out, the pipe ones gutter out at the end
                 Ball(sb, b, v, BallR * MathF.Min(1, 0.4f + age / 0.12f), MathHelper.Clamp((BallLife - age) / 0.3f, 0, 1) * alpha, FireOut, FireMid, FireCore, new Color(200, 30, 10));
             foreach (var (b, v, age, land) in _spit)

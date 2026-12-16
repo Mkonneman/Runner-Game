@@ -614,6 +614,7 @@ namespace Runner_Game
             float rageIn = MathHelper.Clamp(_rageT / 1.2f, 0, 1);  // purple creeps in over the roar
             if (rageIn > 0 && Glow != null)  // purple haze pulsing behind him
                 spriteBatch.Draw(Glow, Body.Center, null, new Color(150, 80, 255) * (0.3f + 0.12f * MathF.Sin(_rageT * 6)) * rageIn * alpha * Seen, 0f, new Vector2(Glow.Width / 2f, Glow.Height / 2f), Body.Radius * 3.2f / Glow.Width, SpriteEffects.None, 0f);
+            if (_hop + Sky > 0 && _hop + Sky < 600) Shadow(Feet.X, Drawn.Y, 50 * Scale);  // up in his jump or dropping in, close enough to cast one
             var source = new Rectangle(frame * Cell, row * Cell, Cell, Cell);
             var flip = _faceLeft ? SpriteEffects.FlipHorizontally : SpriteEffects.None;
             var at = Drawn - new Vector2(0, _state == State.Dying ? (DieBottom[Math.Min(13, (int)(_t / 0.1f))] - 70) * Scale : 0);  // feet stay on the floor while he falls apart

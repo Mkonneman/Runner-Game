@@ -35,6 +35,7 @@ namespace Runner_Game
         public static readonly (float X, float W)[] Pits = { (0, 96), (768, 96) };  // 3 floor tiles each, flush with the walls (no floor past them), on the tile grid, the gust blows you toward them
         public static bool InPit(float x) => Array.Exists(Pits, p => x >= p.X && x < p.X + p.W);
         // Floor tile for this spot: 11 the gap, 9 / 10 the rounded edge just before / after it, null = plain floor
+        protected override bool Solid(float x) => !InPit(x);
         public static int? PitTile(float x) => InPit(x) ? 11 : InPit(x + 32) ? 9 : InPit(x - 32) ? 10 : null;
 
         // ---- Ceiling icicles: 9 spots that grow back after they fall, plus extra ones the icicle rain grows in between
@@ -403,6 +404,10 @@ namespace Runner_Game
         {
             DrawPits(sb, alpha);
             DrawFrost(sb, alpha);
+            // Shadows under it, its lil bats and falling ice
+            if (Awake || EnterT >= 0) Shadow(sb, Pos, Radius, alpha * fade);
+            foreach (var m in _minis) Shadow(sb, m.Pos, MiniR, alpha);
+            if (Icicle != null) foreach (var ice in _ice) if (ice.Falling) Shadow(sb, new Vector2(ice.X, ice.Y + Icicle.Height * IceScale / 2), Icicle.Height * IceScale / 2, alpha);
             DrawIce(sb, alpha);
             DrawRings(sb, alpha);
             if (_state == State.Gust && T > Windup && T < Windup + 2.4f) DrawWind(sb, alpha);
