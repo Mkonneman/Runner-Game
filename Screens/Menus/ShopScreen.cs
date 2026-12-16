@@ -63,6 +63,11 @@ namespace Runner_Game.Screens
         private int _col;
         private MouseState _lastMouse;
 
+        // Buying is a 0.6s hold so you can't spend by accident, _holding is what's being bought
+        private readonly HoldConfirm _hold = new(0.6f);
+        private Item _holding;
+        private float _pillX = -1;  // the pill under the open tab, slides over when it flips
+
         // Short message after trying to buy ("Not enough gems")
         private string _message = "";
         private string _cheat = "";
@@ -78,6 +83,9 @@ namespace Runner_Game.Screens
         private Item[] TabItems => Shop.Items.Where(i => i.Slot == TabSlots[_tab] && i.InShop && !Shop.IsMaxed(i.Id)).OrderBy(i => Rarity.Tier(i.Id)).ThenBy(i => i.Price).ThenBy(i => i.BaseSkin ?? i.Id).ToArray();  // lowest rarity first  // recolored skins right after the one they came from
         private int ItemRows => (TabItems.Length + Columns - 1) / Columns;
         private int SelectedIndex => _row >= 0 && _row < ItemRows ? _row * Columns + _col : -1;
+        // What Enter would buy right now (null on the tabs or Back) and where its card is
+        private Item Picked => _row == ButtonRow ? (_col == 0 ? Health : null) : SelectedIndex >= 0 && SelectedIndex < TabItems.Length ? TabItems[SelectedIndex] : null;
+        private Rectangle CardOf(Item item) { int i = Array.IndexOf(TabItems, item); return item == Health ? HealthButton : i >= 0 ? PanelRectangle(i) : Rectangle.Empty; }
 
         public override void Activate()
         {
@@ -132,11 +140,11 @@ namespace Runner_Game.Screens
         public override void HandleInput(GameTime gameTime, InputState input)
         {
             var was = (_row, _col, _tab);
-            HandleMenu(input);
+            HandleMenu(input, (float)gameTime.ElapsedGameTime.TotalSeconds);
             if ((_row, _col, _tab) != was && !IsExiting) Sfx.UiMove();
         }
 
-        private void HandleMenu(InputState input)
+        private void HandleMenu(InputState input, float dt)
         {
             // Cheat code, type RICH in the shop for basically infinite gems
             foreach (var key in new[] { Keys.R, Keys.I, Keys.C, Keys.H })
@@ -145,7 +153,8 @@ namespace Runner_Game.Screens
             {
                 _cheat = "";
                 Shop.AddGems(999999 - Shop.Gems);
-                _message = "Cheat on, gems maxed!";
+                _message = "Cheat on, gems maxed! (achievements off)";
+                Achievements.Cheated = true;
                 _messageTime = 2.5f;
                 _buySound.PlaySfx(0.8f, 0.3f, 0f);
             }
@@ -204,12 +213,31 @@ namespace Runner_Game.Screens
                 ExitScreen();
                 return;
             }
+
+            // Hold to buy: the press has to stay on the same thing (Enter / A, or the mouse button on its card)
+            if (_holding != null)
+            {
+                var card = CardOf(_holding);
+                bool held = Picked == _holding && (input.IsConfirmHeld || mouse.LeftButton == ButtonState.Pressed && card.Contains(mouse.Position));
+                if (_hold.Holding && !held) { _message = "Hold to buy"; _messageTime = 1.5f; }
+                if (_hold.Update(held, dt)) { MenuButton.Trigger(card); TryBuy(_holding); }
+                if (!_hold.Holding && _hold.Fill <= 0) _holding = null;
+            }
             if (!choose) return;
 
             if (_row < 0) { _row = 0; _col = 0; }
-            else if (_row == ButtonRow && _col == 0) TryBuy(Health);
+            else if (_row == ButtonRow && _col == 0) Choose(Health);
             else if (_row == ButtonRow) { Sfx.UiBack(); ExitScreen(); }
-            else if (SelectedIndex >= 0 && SelectedIndex < TabItems.Length) TryBuy(TabItems[SelectedIndex]);
+            else if (SelectedIndex >= 0 && SelectedIndex < TabItems.Length) Choose(TabItems[SelectedIndex]);
+        }
+
+        // Anything that spends gems starts the hold, the rest (wearing a skin, maxed, can't afford) answers right away
+        private void Choose(Item item)
+        {
+            bool spends = !(Shop.Owns(item.Id) && item.Slot == Slot.Skin) && !Shop.IsMaxed(item.Id) && Shop.Gems >= Shop.Price(item.Id);
+            if (!spends) { TryBuy(item); return; }
+            _holding = item;
+            _hold.Start();
         }
 
         // Buys it if you dont have it, otherwise upgrades it
@@ -300,9 +328,9 @@ namespace Runner_Game.Screens
             // Tabs, the open one is bright
             for (int t = 0; t < TabNames.Length; t++)
                 DrawButton(TabRectangle(t), TabNames[t], t == _tab, _row < 0 && t == _tab ? Color.Yellow : t == _tab ? Color.White : Color.Gray, labelFont: _tabFont);
-            // which button flips the tabs, either side of them
-            Hud.Key(spriteBatch, font, Controls.UsingPad ? "LB" : "A", new Vector2(TabRectangle(0).X - 17, TabRectangle(0).Center.Y), TransitionAlpha);
-            Hud.Key(spriteBatch, font, Controls.UsingPad ? "RB" : "D", new Vector2(TabRectangle(TabNames.Length - 1).Right + 17, TabRectangle(0).Center.Y), TransitionAlpha);
+            // Pill under the open tab with the keys that flip tabs at its ends
+            _pillX = Hud.Slide(_pillX, TabRectangle(_tab).Center.X, (float)gameTime.ElapsedGameTime.TotalSeconds);
+            Hud.TabPill(spriteBatch, font, new Vector2(_pillX, 102), 56, Controls.UsingPad ? "LB" : "A", Controls.UsingPad ? "RB" : "D", TransitionAlpha);
 
             // Item panels with the icon, name, level bars and the price (or Owned / Max)
             var items = TabItems;
@@ -315,6 +343,7 @@ namespace Runner_Game.Screens
                 bool selected = i == SelectedIndex;
                 bool owned = Shop.Owns(item.Id);
                 MenuButton.Draw(spriteBatch, _card, rect, MenuButton.Tint(selected) * TransitionAlpha);
+                if (_holding == item) _hold.Draw(spriteBatch, _pixel, rect, Color.Gold, TransitionAlpha);
 
                 var rarity = Rarity.Of(item.Id);
                 bool showLevel = owned && item.MaxLevel > 1;
@@ -392,6 +421,7 @@ namespace Runner_Game.Screens
             bool healthPick = _row == ButtonRow && _col == 0, healthMaxed = Shop.IsMaxed(ItemId.HealthUp);
             var hb = HealthButton;
             MenuButton.Draw(spriteBatch, _card, hb, MenuButton.Tint(healthPick) * TransitionAlpha);
+            if (_holding == Health) _hold.Draw(spriteBatch, _pixel, hb, Color.Gold, TransitionAlpha);
             spriteBatch.Draw(_icons[(int)ItemId.HealthUp], MenuButton.Inside(new Rectangle(hb.X + 18, hb.Center.Y - 12, 24, 24)), Color.White * TransitionAlpha);
             string right = healthMaxed ? "Maxed" : Shop.Price(ItemId.HealthUp).ToString();
             const float RightScale = 0.4f;

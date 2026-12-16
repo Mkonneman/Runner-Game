@@ -47,6 +47,7 @@ namespace Runner_Game.Screens
         private static readonly Slot[] SlotOrder = { Slot.Weapon, Slot.Ability, Slot.Armor, Slot.Skin, Slot.Pet };
         private static Rectangle FilterRect(int f) => new Rectangle(BagArea.X + f * Cell, 74, Cell - 4, 24);
         private int _filter;
+        private float _pillX = -1;  // the pill under the open filter tab, slides over when it flips
         private static readonly Rectangle InfoBox = new Rectangle(380, 316, 388, 100);
         private static readonly Rectangle BackButton = new Rectangle(97, 360, 150, 40);
         private static Rectangle SlotRectangle(int spot) => spot is 2 or 3 ? new Rectangle(271 + (spot - 2) * 42, 221, 38, 38)  // augments: two smaller ones side by side
@@ -55,7 +56,7 @@ namespace Runner_Game.Screens
         private bool BagShowing(int i) => i / BagColumns >= _bagScroll && i / BagColumns < _bagScroll + BagRows;
         private int _bagScroll;  // first bag row showing, the bag scrolls once there's more than fits
 
-        // Keyboard focus, area 0 = slots, 1 = bag, 2 = back button
+        // Keyboard / controller focus, area 0 = slots, 1 = bag, 2 = back button, 3 = filter tabs
         private int _area;
         private int _index;
         private ItemId? _held;          // picked up with Enter (keys / controller)
@@ -85,6 +86,7 @@ namespace Runner_Game.Screens
             if (f == _filter) return;
             _filter = f; _bagScroll = 0;
             if (_area == 1) _index = 0;
+            if (_area == 3) _index = f;  // the tab focus follows Q / E
             Sfx.UiMove();
         }
 
@@ -148,42 +150,51 @@ namespace Runner_Game.Screens
             int turn = input.IsNewKeyPress(Keys.Q) || input.IsNewButtonPress(Buttons.LeftShoulder) ? -1 : input.IsNewKeyPress(Keys.E) || input.IsNewButtonPress(Buttons.RightShoulder) ? 1 : 0;
             if (turn != 0) SetFilter((_filter + turn + Filters.Length) % Filters.Length);
             var was = (_area, _index);
+            int wasFilter = _filter;
             HandleKeys(input);
             if (_area == 1 && (_area, _index) != was) _bagScroll = Math.Clamp(_bagScroll, _index / BagColumns - BagRows + 1, _index / BagColumns);  // keys past the edge scroll the bag
             HandleMouse();
-            if ((_area, _index) != was && !IsExiting) Sfx.UiMove();
+            if ((_area, _index) != was && _filter == wasFilter && !IsExiting) Sfx.UiMove();  // a new filter already clicked
         }
 
         private void HandleKeys(InputState input)
         {
             var bag = Bag();
+            int last = Math.Max(0, bag.Length - 1);
+            int RowStart(int visibleRow) => Math.Min((_bagScroll + visibleRow) * BagColumns, last);  // first cell of a bag row on screen
+            // Arrows go to whatever's next that way (the map in shots/gear_nav_mock.png): Back on the far left, the slot column,
+            // then the filter tabs over the bag. Slots are 0 weapon, 1 ability, 2 / 3 augments side by side, 4 skin, 5 pet
             if (input.IsNewKeyPress(Keys.Up))
             {
-                if (_area == 0) _index = Math.Max(0, _index - 1);
-                else if (_area == 1 && _index >= BagColumns) _index -= BagColumns;
-                else if (_area == 2) { _area = 0; _index = Spots.Length - 1; }
+                if (_area == 0) _index = _index switch { 1 => 0, 2 or 3 => 1, 4 => 2, 5 => 4, _ => _index };  // augments > ability, skin > augment 1
+                else if (_area == 1) { if (_index >= BagColumns) _index -= BagColumns; else { _area = 3; _index %= BagColumns; SetFilter(_index); } }  // off the top: opens the tab above
             }
             if (input.IsNewKeyPress(Keys.Down))
             {
-                if (_area == 0) { if (_index < Spots.Length - 1) _index++; else _area = 2; }
-                else if (_area == 1) { if (_index + BagColumns < Math.Max(1, bag.Length)) _index += BagColumns; else _area = 2; }
+                if (_area == 0) _index = _index switch { 0 => 1, 1 => 2, 2 or 3 => 4, 4 => 5, _ => _index };
+                else if (_area == 1) { int below = Math.Min(_index + BagColumns, last); if (below / BagColumns > _index / BagColumns) _index = below; }  // stops at the last row
+                else if (_area == 3) { _area = 1; _index = Math.Min(_index, last); }
             }
             if (input.IsNewKeyPress(Keys.Right))
             {
-                if (_area == 0) { _area = 1; _index = Math.Min((_bagScroll + _index) * BagColumns, Math.Max(0, bag.Length - 1)); }
-                else if (_area == 1) _index = Math.Min(_index + 1, Math.Max(0, bag.Length - 1));
+                if (_area == 0) { if (_index == 2) _index = 3; else { _area = 1; _index = RowStart(_index switch { 0 => 0, 1 => 1, _ => 2 }); } }  // the bag row level with it
+                else if (_area == 1) { if (_index % BagColumns < BagColumns - 1 && _index < last) _index++; }
+                else if (_area == 2) { _area = 0; _index = 5; }
+                else if (_area == 3 && _index < Filters.Length - 1) SetFilter(_index + 1);
             }
             if (input.IsNewKeyPress(Keys.Left))
             {
-                if (_area == 1) { if (_index % BagColumns == 0) { _area = 0; _index = Math.Clamp(_index / BagColumns - _bagScroll, 0, Spots.Length - 1); } else _index--; }
+                if (_area == 0) { if (_index == 3) _index = 2; else _area = 2; }
+                else if (_area == 1) { if (_index % BagColumns > 0) _index--; else { int row = Math.Clamp(_index / BagColumns - _bagScroll, 0, 2); _area = 0; _index = row switch { 0 => 0, 1 => 1, _ => 3 }; } }
+                else if (_area == 3) { if (_index > 0) SetFilter(_index - 1); else { _area = 0; _index = 0; } }
             }
-            if (_area == 1) _index = Math.Clamp(_index, 0, Math.Max(0, bag.Length - 1));
+            if (_area == 1) _index = Math.Clamp(_index, 0, last);
 
             // What's under the cursor gets talked about in the info box
             ItemId? focused = _area == 0 ? Shop.Equipped(Spots[_index]) : _area == 1 && _index < bag.Length ? bag[_index].Id : null;
             if (focused != null && _held == null) _selected = focused;
 
-            if (!input.IsNewKeyPress(Keys.Enter)) return;
+            if (!input.IsNewKeyPress(Keys.Enter) || _area == 3) return;  // a tab's already open once you're on it
             if (_area == 2) { Sfx.UiBack(); ExitScreen(); return; }
 
             if (_held is ItemId held)
@@ -326,11 +337,14 @@ namespace Runner_Game.Screens
             {
                 var tab = FilterRect(f);
                 bool on = f == _filter, hot = tab.Contains(VirtualMouse.GetState().Position);
+                if (_area == 3 && on) Hud.Glow(spriteBatch, tab.Center.ToVector2(), new Vector2(tab.Width + 24, tab.Height + 18), Color.Cyan * 0.6f * a);  // the arrows are on the tabs
                 MenuButton.Draw(spriteBatch, _card, tab, (on ? Color.White : hot ? new Color(170, 185, 220) : new Color(110, 125, 165)) * a, false);
                 float tabScale = Fit(Filters[f].Name, 0.28f, tab.Width - 8);
                 var tabSize = _backFont.MeasureString(Filters[f].Name) * tabScale;
                 DrawText(Filters[f].Name, new Vector2(tab.Center.X - tabSize.X / 2, tab.Center.Y - tabSize.Y / 2), on ? Color.Yellow : Color.LightGray, tabScale);
             }
+            _pillX = Hud.Slide(_pillX, FilterRect(_filter).Center.X, (float)gameTime.ElapsedGameTime.TotalSeconds);
+            Hud.TabPill(spriteBatch, ScreenManager.MenuFont, new Vector2(_pillX, 101), 30, Controls.UsingPad ? "LB" : "Q", Controls.UsingPad ? "RB" : "E", a);
 
             // The bag, a full grid of stone cells (empty ones too), the picked one glows cyan
             Hud.ScrollBar(spriteBatch, new Rectangle(BagArea.Right + 4, BagArea.Y + 4, 5, BagArea.Height - 12), _bagScroll, BagRows, (bag.Length + BagColumns - 1) / BagColumns, Color.Lerp(Color.Cyan, Color.White, 0.4f), a);

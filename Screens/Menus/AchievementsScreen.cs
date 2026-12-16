@@ -16,7 +16,7 @@ namespace Runner_Game.Screens
         private static readonly Rectangle BackButton = new Rectangle(287, 414, 120, 38);  // up off the bottom of the frame
         private static readonly Rectangle StatsButton = new Rectangle(427, 414, 140, 38);  // flips between trophies and lifetime stats
         private bool _stats;
-        private const int RowY = 74, RowH = 24;
+        private const int RowY = 64, RowH = 18;  // 19 rows fit above the buttons
         private SpriteFont Font => ScreenManager.Game.Content.Load<SpriteFont>("Fonts/SettingsFont");  // the original Pixellari, reads best here
 
         public AchievementsScreen()
@@ -71,11 +71,16 @@ namespace Runner_Game.Screens
                 bool got = Achievements.Has(award.Id);
                 int y = RowY + i * RowH;
                 if (i % 2 == 0) spriteBatch.Draw(_pixel, new Rectangle(92, y - 2, 670, RowH), Color.White * 0.04f * a);
-                Achievements.DrawTrophy(spriteBatch, new Vector2(103, y), a, got, 0.7f);  // gold or grey
-                Text(award.Name, new Vector2(140, y + 2), got ? new Color(255, 210, 70) : Color.Gray, 0.36f);
-                Text(award.Desc, new Vector2(300, y + 4), got ? Color.White : Color.Gray * 0.8f, 0.3f);
+                Achievements.DrawTrophy(spriteBatch, new Vector2(103, y - 1), a, got, 0.55f);  // gold or grey
+                Text(award.Name, new Vector2(140, y + 1), got ? new Color(255, 210, 70) : Color.Gray, 0.31f);
+                Text(award.Desc, new Vector2(300, y + 2), got ? Color.White : Color.Gray * 0.8f, 0.27f);
                 string reward = (got ? "Got " : "") + $"{award.Gems}g" + (award.Skin is ItemId s ? $" + {Shop.Get(s).Name}" : "");
-                Text(reward, new Vector2(748 - font.MeasureString(reward).X * 0.3f, y + 4), got ? Color.LimeGreen : Color.Cyan * 0.7f, 0.3f);
+                Text(reward, new Vector2(748 - font.MeasureString(reward).X * 0.27f, y + 2), got ? Color.LimeGreen : Color.Cyan * 0.7f, 0.27f);
+            }
+            if (Achievements.Cheated)  // under the buttons
+            {
+                const string Note = "Cheats used: achievements are off till you reset your data in Settings";
+                Text(Note, new Vector2(427 - font.MeasureString(Note).X * 0.13f, 456), new Color(255, 110, 100), 0.26f);
             }
 
             Button(BackButton, "Back", _pick == 0);

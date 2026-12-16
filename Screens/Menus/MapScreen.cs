@@ -118,27 +118,33 @@ namespace Runner_Game.Screens
         {
             if (input.IsNewKeyPress(Keys.Escape) || input.IsNewKeyOnly(Keys.Back)) { Sfx.UiBack(); ExitScreen(); return; }
 
+            // Mouse: hovering shows what a spot is, clicking an open one picks it. Only once it moves or clicks,
+            // a cursor just sitting on a spot used to grab the pick back every frame so the pad/arrows couldn't move it
+            var mouse = VirtualMouse.GetState();
+            bool click = mouse.LeftButton == ButtonState.Pressed && _lastMouse.LeftButton == ButtonState.Released;
+            if (mouse.Position != _lastMouse.Position || click)
+            {
+                _hover = null;
+                for (int c = 0; c < Spots.Length; c++)
+                    for (int s = 0; s < Spots[c].Length; s++)
+                        if (Vector2.Distance(mouse.Position.ToVector2(), Spots[c][s] + Mid(c, s)) < HitRadius) _hover = (c, s);
+                if (_hover is (int hc, int hs) && Open(hc, hs))
+                {
+                    if ((hc, hs) != (_cave, _stop)) Sfx.UiMove();
+                    (_cave, _stop) = (hc, hs);
+                }
+            }
+            _lastMouse = mouse;
+
+            // Arrows / d-pad / stick step through the open spots
             var open = OpenSpots();
             int at = Array.IndexOf(open, (_cave, _stop));
             int step = input.IsNewKeyPress(Keys.Right) || input.IsNewKeyPress(Keys.Down) ? 1 : input.IsNewKeyPress(Keys.Left) || input.IsNewKeyPress(Keys.Up) ? -1 : 0;
             if (step != 0 && open.Length > 0)
             {
                 (_cave, _stop) = open[((at < 0 ? 0 : at + step) % open.Length + open.Length) % open.Length];
+                _hover = null;  // the info line follows the pick, not where the mouse was left
                 Sfx.UiMove();
-            }
-
-            // Mouse: hovering shows what a spot is, clicking an open one picks it
-            var mouse = VirtualMouse.GetState();
-            bool click = mouse.LeftButton == ButtonState.Pressed && _lastMouse.LeftButton == ButtonState.Released;
-            _lastMouse = mouse;
-            _hover = null;
-            for (int c = 0; c < Spots.Length; c++)
-                for (int s = 0; s < Spots[c].Length; s++)
-                    if (Vector2.Distance(mouse.Position.ToVector2(), Spots[c][s] + Mid(c, s)) < HitRadius) _hover = (c, s);
-            if (_hover is (int hc, int hs) && Open(hc, hs))
-            {
-                if ((hc, hs) != (_cave, _stop)) Sfx.UiMove();
-                (_cave, _stop) = (hc, hs);
             }
 
             if (click && BackButton.Contains(mouse.Position)) { Sfx.UiBack(); ExitScreen(); return; }
@@ -183,7 +189,7 @@ namespace Runner_Game.Screens
 
             sb.Begin();
             Vector2? pickAt = null;
-            var bossAt = new System.Collections.Generic.List<(int Cave, Vector2 At)>();
+            _bossAt.Clear();
             for (int c = 0; c < Spots.Length; c++)
             {
                 var color = CaveZones.BarColors[c == CaveZones.VoidCave ? CaveZones.VoidZone : c];
@@ -193,18 +199,19 @@ namespace Runner_Game.Screens
                     bool picked = (c, s) == (_cave, _stop);
                     if (_hover == (c, s) && !picked)  // mouse over any spot (lock, flag, unreached) lights it up
                         sb.Draw(_glow, p + new Vector2(0, -10), null, (Open(c, s) ? color : Color.White) * (0.4f + 0.1f * MathF.Sin(_time * 6)) * a, 0f, new Vector2(8), 3.6f, SpriteEffects.None, 0f);
-                    if (!CaveZones.Unlocked(c)) { DrawLock(sb, p, a); continue; }
-                    if (!Open(c, s)) { Ring(sb, p, 14, Color.Black * 0.55f * a); continue; }  // not reached yet, just a dark spot
+                    bool boss = s == Spots[c].Length - 1;  // boss spots always show who's there, dark till you reach them
+                    if (!boss && !CaveZones.Unlocked(c)) { DrawLock(sb, p, a); continue; }
+                    if (!boss && !Open(c, s)) { Ring(sb, p, 14, Color.Black * 0.55f * a); continue; }  // not reached yet, just a dark spot
                     if (picked)
                     {
                         sb.Draw(_glow, p, null, color * (0.5f + 0.2f * MathF.Sin(_time * 5)) * a, 0f, new Vector2(8), 4.5f, SpriteEffects.None, 0f);
                         pickAt = p;
                     }
-                    if (s == Spots[c].Length - 1)  // boss spots get its icon (drawn sharp after), its shadow shrinking and fading as it bobs up
+                    if (boss)  // its icon (drawn sharp after), its shadow shrinking and fading as it bobs up
                     {
                         float w = Icons[Icon(c)].Src.Width * Icons[Icon(c)].Scale;
                         Ring(sb, p, w * 0.45f - Lift(p), Color.Black * (0.6f - 0.05f * Lift(p)) * a);
-                        bossAt.Add((c, p));
+                        _bossAt.Add((c, p));
                     }
                     else { Ring(sb, p + new Vector2(2, 0), 8, Color.Black * 0.45f * a); DrawFlag(sb, p, color, a); }
                 }
@@ -212,7 +219,7 @@ namespace Runner_Game.Screens
 
             sb.End();
             sb.Begin(samplerState: SamplerState.PointClamp);  // sharp pixels
-            foreach (var (c, p) in bossAt) DrawBoss(sb, c, p, a);
+            foreach (var (c, p) in _bossAt) DrawBoss(sb, c, p, a);
             if (pickAt is Vector2 pick)  // the boss's weak spot corners around the pick, same pulse
             {
                 float r = 20 + 3 * MathF.Sin(_time * 6);
@@ -266,18 +273,21 @@ namespace Runner_Game.Screens
         }
 
         private static int Icon(int cave) => cave == CaveZones.VoidCave ? 3 : cave;
+        private readonly System.Collections.Generic.List<(int Cave, Vector2 At)> _bossAt = new();  // boss spots this frame, drawn sharp after the rest
+        private static readonly Vector2[] Outline = { new(-2, 0), new(2, 0), new(0, -2), new(0, 2) };
         private float Lift(Vector2 p) => 2 + 2 * MathF.Sin(_time * 2.5f + p.X * 0.05f);  // each one bobs out of step
 
-        // The boss's icon centered over its spot, floating a lil above it, black outline (gold once you've beaten it)
+        // The boss's icon centered over its spot, floating a lil above it, black outline (gold once you've beaten it), a dark shape till it's reached
         private void DrawBoss(SpriteBatch sb, int cave, Vector2 p, float a)
         {
+            bool lit = Open(cave, Spots[cave].Length - 1);
             var (src, scale) = Icons[Icon(cave)];
             var at = new Vector2(p.X, p.Y - 3 - Lift(p) - src.Height * scale / 2);
             var mid = new Vector2(src.Width / 2f, src.Height / 2f);
             var flip = cave == CaveZones.VoidCave ? SpriteEffects.FlipHorizontally : SpriteEffects.None;  // the golem faces left like on his bar
-            foreach (var o in new[] { new Vector2(-2, 0), new Vector2(2, 0), new Vector2(0, -2), new Vector2(0, 2) })
+            foreach (var o in Outline)
                 sb.Draw(_bossArt[Icon(cave)], at + o, src, (CaveZones.Beaten[cave] ? Color.Gold : Color.Black) * a, 0f, mid, scale, flip, 0f);
-            sb.Draw(_bossArt[Icon(cave)], at, src, Color.White * a, 0f, mid, scale, flip, 0f);
+            sb.Draw(_bossArt[Icon(cave)], at, src, (lit ? Color.White : new Color(55, 55, 70)) * a, 0f, mid, scale, flip, 0f);
         }
 
         // Behind the islands: a deep void with the caves' colors drifting through it as big soft clouds, two layers of twinkling stars

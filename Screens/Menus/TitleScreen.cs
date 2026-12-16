@@ -471,7 +471,7 @@ namespace Runner_Game.Screens
         private void DrawButton(Rectangle button, string label, int index)
         {
             var font = ScreenManager.TitleFont;
-            bool hover = button.Contains(VirtualMouse.GetState().Position) || index == _selectedButton;
+            bool hover = _selectedButton >= 0 ? index == _selectedButton : button.Contains(VirtualMouse.GetState().Position);  // a key / pad pick lights only itself, a resting cursor can't light a second one
             MenuButton.Hover(button, hover);  // grows and bounces for the mouse or the key / pad pick
             ScreenManager.SpriteBatch.Draw(_button, MenuButton.Squash(button, index == _selectedButton), (hover ? Color.White : new Color(170, 180, 200)) * UiAlpha);  // only the key-picked one squashes on Enter
 

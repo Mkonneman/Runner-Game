@@ -23,8 +23,14 @@ namespace Runner_Game
             new("orange", "Getting Warm", "Reach the orange cave", 100),
             new("green", "Deep Down", "Reach the green cave", 200, ItemId.SkinTraveller),
             new("arena", "Door Opener", "Make it to the arena", 300),
+            new("bat", "Ice Breaker", "Beat the Ice Bat", 250),
+            new("dragon", "Dragon Tamer", "Beat the Ember Dragon", 300),
+            new("plant", "Weed Whacker", "Beat the Moss Plant", 350),
             new("golem", "Golem Slayer", "Beat the Stone Golem", 500, ItemId.SkinNinja),
             new("flawless", "Untouchable", "Beat the Golem without getting hit", 1000, ItemId.SkinSpacesuit),
+            new("quick_kill", "Quick Kill", "Beat any boss in under a minute", 400),
+            new("bat_swatter", "Bat Swatter", "Pop 20 of the Ice Bat's lil bats", 150),
+            new("cartographer", "Cartographer", "Open every spot on the map", 300),
             new("buy_5", "Big Spender", "Buy 5 things in the shop", 100),
             new("maxed", "Maxed Out", "Fully upgrade an item", 200),
             new("skin", "Fresh Fit", "Wear a new skin", 50),
@@ -36,6 +42,7 @@ namespace Runner_Game
         public static bool Has(string id) => _unlocked.Contains(id);
         public static int Count => _unlocked.Count;
         public static int Stat(string id) => _stats.GetValueOrDefault(id);  // lifetime totals for the Stats page
+        public static bool Cheated;  // a cheat got turned on: nothing unlocks till you reset your data (saved)
 
         // Bumps a lifetime stat and unlocks whatever hits its goal
         public static void Add(string stat, int amount = 1)
@@ -46,6 +53,7 @@ namespace Runner_Game
             if (stat == "walls" && v >= 25) Unlock("walls_25");
             if (stat == "diamonds" && v >= 100) Unlock("diamonds_100");
             if (stat == "buys" && v >= 5) Unlock("buy_5");
+            if (stat == "minibats" && v >= 20) Unlock("bat_swatter");
         }
 
         /// <summary>
@@ -53,7 +61,7 @@ namespace Runner_Game
         /// </summary>
         public static void Unlock(string id)
         {
-            if (_unlocked.Contains(id)) return;  // gets called every frame past a cave, keep it cheap
+            if (Cheated || _unlocked.Contains(id)) return;  // gets called every frame past a cave, keep it cheap
             var award = All.FirstOrDefault(a => a.Id == id);
             if (award == null || !_unlocked.Add(id)) return;
             Shop.AddGems(award.Gems);

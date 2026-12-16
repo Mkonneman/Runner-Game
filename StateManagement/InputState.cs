@@ -48,6 +48,9 @@ namespace Runner_Game.StateManagement
             };
         }
 
+        // Enter / Space / A still down, for hold to confirm
+        public bool IsConfirmHeld => CurrentKeyboardState.IsKeyDown(Keys.Enter) || CurrentKeyboardState.IsKeyDown(Keys.Space) || CurrentGamePadState.IsButtonDown(Buttons.A);
+
         // Just the keyboard, no controller stand in (pause is Start on the pad, not B)
         public bool IsNewKeyOnly(Keys key) => CurrentKeyboardState.IsKeyDown(key) && LastKeyboardState.IsKeyUp(key);
 

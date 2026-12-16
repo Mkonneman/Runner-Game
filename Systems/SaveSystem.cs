@@ -36,6 +36,7 @@ namespace Runner_Game
         public int[] Reached { get; set; }        // furthest checkpoint reached per cave
         public bool[] Beaten { get; set; }        // bosses beaten
         public string[] Achievements { get; set; }
+        public bool Cheated { get; set; }  // cheats were used, achievements stay off till a data reset
         public Dictionary<string, int> Stats { get; set; }       // lifetime stats for the trophies (runs, meters, gems...)
     }
 
@@ -81,6 +82,7 @@ namespace Runner_Game
                 WallDeaths = Screens.GameOverScreen.WallDeaths,
                 Achievements = Runner_Game.Achievements.SaveUnlocked(),
                 Stats = Runner_Game.Achievements.SaveStats(),
+                Cheated = Runner_Game.Achievements.Cheated,
             };
             try
             {
@@ -127,9 +129,10 @@ namespace Runner_Game
                 if (data.Beaten?.Length == CaveZones.Caves) CaveZones.Beaten = data.Beaten;
                 CaveZones.Story = Math.Clamp(data.Story, 0, CaveZones.Caves - 1);
                 if (!CaveZones.Unlocked(CaveZones.Story)) CaveZones.Story = 0;
-                CaveZones.Checkpoint = Math.Clamp(data.Checkpoint, 0, CaveZones.Reached[CaveZones.Story]);  // old saves' cave flags just go back to the start
+                CaveZones.Checkpoint = Math.Clamp(data.Checkpoint, 0, Math.Min(CaveZones.Reached[CaveZones.Story], CaveZones.Stops[CaveZones.Story].Length - 1));  // old saves' cave flags just go back to the start, a bad number can't point past the boss
                 Screens.GameOverScreen.WallDeaths = Math.Max(0, data.WallDeaths);
                 Runner_Game.Achievements.Load(data.Achievements, data.Stats);
+                Runner_Game.Achievements.Cheated = data.Cheated;
             }
             catch (Exception e) when (e is IOException || e is JsonException || e is UnauthorizedAccessException) { }
         }
@@ -148,6 +151,7 @@ namespace Runner_Game
             RunStats.Best = RunStats.SeedScore;  // back to the dev's run to beat
             RunStats.TopScores = new[] { RunStats.SeedScore }; RunStats.TopMeters = new[] { RunStats.SeedMeters };
             Runner_Game.Achievements.Load(null, null);
+            Runner_Game.Achievements.Cheated = false;  // a fresh start earns achievements again
             Save();
         }
     }

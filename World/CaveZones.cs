@@ -25,6 +25,7 @@ namespace Runner_Game
         public static readonly string[][] Stops = { new[] { "Cave", "Bat" }, new[] { "Cave", "Dragon" }, new[] { "Cave", "Plant" }, new[] { "Cave", "Hallway", "Golem" } };
         public static readonly string[] Bosses = { "Ice Bat", "Ember Dragon", "Moss Plant", "Stone Golem" };
         public static int StoryZone => Story == VoidCave ? VoidZone : Story;
+        public static bool AllOpen() { for (int c = 0; c < Caves; c++) if (!Unlocked(c) || Reached[c] < Stops[c].Length - 1) return false; return true; }  // every spot on the map
 
         // Ran past a checkpoint: Play Again and the map start here now (testing starts don't count)
         public static void Reach(int stop)
@@ -32,6 +33,7 @@ namespace Runner_Game
             if (Settings.TestStart != 0) return;
             Checkpoint = stop;
             Reached[Story] = Math.Max(Reached[Story], stop);
+            if (AllOpen()) Achievements.Unlock("cartographer");
         }
 
         // Hue shift in degrees, the color it gets pulled toward, and how hard it gets pulled

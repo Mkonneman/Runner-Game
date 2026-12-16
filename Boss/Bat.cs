@@ -382,6 +382,7 @@ namespace Runner_Game
                 if (inSwing?.Invoke(_minis[i].Pos, MiniR) ?? Vector2.Distance(_minis[i].Pos, point) < reach + MiniR)
                 {
                     fistBroken(_minis[i].Pos); Poof(_minis[i].Pos); Sfx.Play("bat_screech", 0.25f, 0.9f);
+                    Achievements.Add("minibats");
                     _minis.RemoveAt(i); _comeback.Add(2.5f);
                 }
             for (int i = _ice.Count - 1; i >= 0; i--)  // only falling ones: swinging at it up by the ceiling used to burst the hanging ones into rock debris

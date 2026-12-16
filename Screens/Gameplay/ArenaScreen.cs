@@ -47,6 +47,7 @@ namespace Runner_Game.Screens
         private Color BossColor => _boss is ShapeBoss shape ? shape.Color : Golem.Vein;
         private SoundEffect _laserSound, _thudSound;
         private bool _gotHit;               // for the flawless golem achievement
+        private float _fightTime;           // from the boss waking to it going down (Quick Kill), the phase two intro doesn't count
         private bool _arrived;                // done auto running in, now it's his fight
         private bool _rageIntro;              // the second intro (into phase two) already played
         private readonly BossIntro _intro = new();  // name plate, letterbox push in and the bar filling while the boss makes its entrance
@@ -348,6 +349,7 @@ namespace Runner_Game.Screens
             _intro.Update(dt);
             if (_intro.JustSlammed) { Sfx.Play("slam", 0.55f, 0.3f); Shake(3f, 0.25f); }  // the boss's name slams down
             if (_intro.Released) _boss.Wake();
+            if (_intro.Released && !_boss.Dead) _fightTime += dt;
             if (!_rageIntro && _boss.Roaring)  // phase two (every boss): the camera pushes in on it again while it roars, you're held still till it lets go
             {
                 _rageIntro = true;
@@ -566,6 +568,8 @@ namespace Runner_Game.Screens
                     Achievements.Add("golems");
                     if (!_gotHit) Achievements.Unlock("flawless");
                 }
+                else Achievements.Unlock(_cave switch { 0 => "bat", 1 => "dragon", _ => "plant" });
+                if (_fightTime < 60) Achievements.Unlock("quick_kill");
                 _score += Flat ? 1000 : 2000;
                 _leaving = true;
             }
@@ -769,6 +773,7 @@ namespace Runner_Game.Screens
             if (Settings.TestStart == 0)  // boss down: next cave unlocks and the map points at it
             {
                 CaveZones.Beaten[_cave] = true;
+                if (CaveZones.AllOpen()) Achievements.Unlock("cartographer");
                 CaveZones.Story = Math.Min(_cave + 1, CaveZones.VoidCave);
                 CaveZones.Checkpoint = 0;
             }

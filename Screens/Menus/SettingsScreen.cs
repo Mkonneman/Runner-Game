@@ -8,7 +8,7 @@ using Runner_Game.StateManagement;
 namespace Runner_Game.Screens
 {
     /// <summary>
-    /// Settings, its own full screen in the crystal frame (music, sound effects, gameplay and testing)
+    /// Settings, its own full screen in the crystal frame (music, sound effects, gameplay), also the Cheats menu
     /// </summary>
     public class SettingsScreen : GameScreen
     {
@@ -16,29 +16,29 @@ namespace Runner_Game.Screens
         private Texture2D _button;
         private SoundEffect _testSound;   // plays when the sound effect volume changes so you can hear it
 
-        // 3 columns: sound, gameplay, testing. Rows are numbered straight through, then Controls / Reset side by side and Back / Play logo under them
+        // Settings: sound, gameplay, and the Cheats button over the third column. Rows are numbered straight through, then Controls / Reset side by side and Back under them
+        // Cheats is the same screen as its own menu: the testing rows in 3 columns, Back / Play logo under them. Turning one on stops achievements till a data reset
         private static readonly string[] Labels = { "Music", "Sound effects", "UI sounds", "Screen shake", "Rumble", "Hit stop", "Smash ring", "Skin effects", "Infinite money", "Start at", "Hitboxes", "Equip popup", "Invincible", "Only spawn", "Xbox buttons", "Start at end", "Difficulty", "Reduce flashing" };
-        private static readonly string[] ColumnNames = { "Sound", "Gameplay", "Testing" };
-        // Testing is a folder: shut it's just its header (TestingRow) so players don't poke at it, open it shows the rows under the header
-        private static readonly int[][] OpenColumns = { new[] { 0, 1, 2 }, new[] { 16, 3, 4, 5, 17, 6, 7, 11 }, new[] { TestingRow, 8, 9, 15, 10, 12, 13, 14 } };
-        private static readonly int[][] ShutColumns = { OpenColumns[0], OpenColumns[1], new[] { TestingRow } };
-        private static bool _testingOpen;  // stays open till the game closes
-        private static int[][] Columns => _testingOpen ? OpenColumns : ShutColumns;
+        private static readonly string[] ColumnNames = { "Sound", "Gameplay", "Cheats" }, CheatNames = { "Run", "Player", "Debug" };
+        private static readonly int[][] SettingsColumns = { new[] { 0, 1, 2 }, new[] { 16, 3, 4, 5, 17, 6, 7, 11 }, new[] { TestingRow } };  // TestingRow is the Cheats button
+        private static readonly int[][] CheatColumns = { new[] { 8, 9, 15 }, new[] { 12, 10 }, new[] { 13, 14 } };
+        private readonly bool _cheats;  // this is the Cheats menu
+        private int[][] Columns => _cheats ? CheatColumns : SettingsColumns;
         private static readonly Rectangle Panel = new Rectangle(8, 4, 838, 472);  // crystal frame over the whole screen
         private const int ColumnX = 49, ColumnWidth = 244, ColumnGap = 256, RowY = 112, RowSpacing = 29;  // 8 rows in the gameplay column (7 under testing's header), inside the frame
         private static readonly Rectangle ControlsButton = new Rectangle(355, 342, 190, 38);  // under the gameplay / testing columns, the mini cave has the left side
         private static readonly Rectangle ResetButton = new Rectangle(565, 342, 190, 38);
         private static readonly Rectangle BackButton = new Rectangle(425, 386, 120, 38);  // Back / Play logo side by side under Controls / Reset
-        private static readonly Rectangle LogoButton = new Rectangle(565, 386, 120, 38);  // testing: plays the studio logo again
-        private static int ColumnOf(int row) => Array.FindIndex(Columns, c => Array.IndexOf(c, row) >= 0);
-        private static int SpotInColumn(int row) => Array.IndexOf(Columns[ColumnOf(row)], row);
+        private static readonly Rectangle LogoButton = new Rectangle(565, 386, 120, 38);  // cheats: plays the studio logo again
+        private int ColumnOf(int row) => Array.FindIndex(Columns, c => Array.IndexOf(c, row) >= 0);
+        private int SpotInColumn(int row) => Array.IndexOf(Columns[ColumnOf(row)], row);
         private const int TestingRow = 18;
         private const int ControlsRow = 19;
         private const int ResetRow = 20;
         private const int BackRow = 21;
         private const int LogoRow = 22;
         private int _selected;
-        private bool _confirmReset;   // Reset needs a second press so you dont wipe everything by accident
+        private readonly HoldConfirm _wipe = new(2f);  // Reset is a 2s hold so you can't wipe everything by accident
         private string _message = "";
         private MouseState _lastMouse;
 
@@ -69,8 +69,10 @@ namespace Runner_Game.Screens
 
         private readonly bool _openStart;  // game over after a test run opens it with Start at dropped down
 
-        public SettingsScreen(bool openStart = false)
+        public SettingsScreen(bool cheats = false, bool openStart = false)
         {
+            _cheats = cheats;
+            _selected = cheats ? CheatColumns[0][0] : 0;
             _openStart = openStart;
             // Still a popup underneath (pause and the title keep running as they were), it just covers them
             IsPopup = true;
@@ -215,9 +217,21 @@ namespace Runner_Game.Screens
             bool sideBySide = _selected >= ControlsRow;
             // Up/Down stays in the column, off the bottom drops to the buttons. Q / E (or the d-pad / stick sideways) hops columns
             if (input.IsNewKeyPress(Keys.Up) || input.IsNewKeyPress(Keys.W))
-                _selected = _selected == BackRow ? ControlsRow : _selected == LogoRow ? ResetRow : _selected == ControlsRow ? Columns[1][^1] : _selected == ResetRow ? Columns[2][^1] : SpotInColumn(_selected) > 0 ? Columns[ColumnOf(_selected)][SpotInColumn(_selected) - 1] : _selected;
+                _selected = _selected switch
+                {
+                    BackRow => _cheats ? Columns[1][^1] : ControlsRow,
+                    LogoRow or ResetRow => Columns[2][^1],
+                    ControlsRow => Columns[1][^1],
+                    _ => SpotInColumn(_selected) > 0 ? Columns[ColumnOf(_selected)][SpotInColumn(_selected) - 1] : _selected,
+                };
             else if (input.IsNewKeyPress(Keys.Down) || input.IsNewKeyPress(Keys.S))
-                _selected = _selected == ControlsRow ? BackRow : _selected == ResetRow ? (_testingOpen ? LogoRow : BackRow) : _selected >= BackRow ? _selected : _selected != Columns[ColumnOf(_selected)][^1] ? Columns[ColumnOf(_selected)][SpotInColumn(_selected) + 1] : ColumnOf(_selected) == 2 ? ResetRow : ControlsRow;
+                _selected = _selected switch
+                {
+                    ControlsRow or ResetRow => BackRow,
+                    BackRow or LogoRow => _selected,
+                    _ when _selected != Columns[ColumnOf(_selected)][^1] => Columns[ColumnOf(_selected)][SpotInColumn(_selected) + 1],
+                    _ => ColumnOf(_selected) == 2 ? (_cheats ? LogoRow : ResetRow) : _cheats ? BackRow : ControlsRow,  // off the bottom of a column drops to the buttons under it
+                };
             bool left = input.IsNewKeyPress(Keys.Left) || input.IsNewKeyPress(Keys.A);
             bool right = input.IsNewKeyPress(Keys.Right) || input.IsNewKeyPress(Keys.D);
             // Keyboard arrows change the setting, the controller's sideways d-pad / stick moves columns instead (bumpers change it)
@@ -227,13 +241,13 @@ namespace Runner_Game.Screens
             if (hop != 0 && _selected <= TestingRow)
             {
                 int from = ColumnOf(_selected), column = Math.Clamp(from + hop, 0, 2);
-                _selected = Columns[column][Math.Clamp(SpotInColumn(_selected) - (from == 2 ? 1 : 0) + (column == 2 ? 1 : 0), 0, Columns[column].Length - 1)];  // testing's header sits above its rows
+                _selected = Columns[column][Math.Clamp(SpotInColumn(_selected), 0, Columns[column].Length - 1)];
             }
             if (sideBySide)
             {
                 bool bottom = _selected >= BackRow;
                 if (left) _selected = bottom ? BackRow : ControlsRow;
-                if (right) _selected = bottom ? (_testingOpen ? LogoRow : BackRow) : ResetRow;
+                if (right) _selected = bottom ? (_cheats ? LogoRow : BackRow) : ResetRow;
             }
             else
             {
@@ -246,7 +260,8 @@ namespace Runner_Game.Screens
             bool logo = _selected == LogoRow && (input.IsNewKeyPress(Keys.Enter) || input.IsNewKeyPress(Keys.Space));
             if ((input.IsNewKeyPress(Keys.Enter) || input.IsNewKeyPress(Keys.Space)) && _selected <= TestingRow)  // Enter flips a switch or opens a list
             {
-                if (IsToggle(_selected) || _selected == TestingRow) Change(_selected, 1);  // the folder header flips like a switch
+                if (_selected == TestingRow) OpenCheats();
+                else if (IsToggle(_selected)) Change(_selected, 1);
                 else if (IsList(_selected)) Open(_selected);
             }
 
@@ -257,21 +272,22 @@ namespace Runner_Game.Screens
             {
                 if (ColumnOf(i) < 0) continue;  // folded away
                 if (mouse.Position != _lastMouse.Position && RowRectangle(i).Contains(mouse.Position)) _selected = i;
-                if (!click || !(i == TestingRow ? RowRectangle(i) : ControlRectangle(i)).Contains(mouse.Position)) continue;  // the whole folder header is clickable
-                if (IsToggle(i) || i == TestingRow) Change(i, 1);
+                if (!click || !(i == TestingRow ? RowRectangle(i) : ControlRectangle(i)).Contains(mouse.Position)) continue;  // the whole Cheats header is clickable
+                if (i == TestingRow) OpenCheats();
+                else if (IsToggle(i)) Change(i, 1);
                 else if (IsList(i)) Open(i);
                 else _drag = i;
             }
             if (mouse.LeftButton == ButtonState.Released) _drag = -1;
             if (_drag >= 0) SetSlider(_drag, mouse.Position.X);  // follows the mouse while held
-            if (mouse.Position != _lastMouse.Position && ControlsButton.Contains(mouse.Position)) _selected = ControlsRow;
-            if (mouse.Position != _lastMouse.Position && ResetButton.Contains(mouse.Position)) _selected = ResetRow;
-            if (click && ControlsButton.Contains(mouse.Position)) controls = true;
+            if (!_cheats && mouse.Position != _lastMouse.Position && ControlsButton.Contains(mouse.Position)) _selected = ControlsRow;
+            if (!_cheats && mouse.Position != _lastMouse.Position && ResetButton.Contains(mouse.Position)) _selected = ResetRow;
+            if (!_cheats && click && ControlsButton.Contains(mouse.Position)) controls = true;
             if (mouse.Position != _lastMouse.Position && BackButton.Contains(mouse.Position)) _selected = BackRow;
-            if (click && ResetButton.Contains(mouse.Position)) reset = true;
+            if (!_cheats && click && ResetButton.Contains(mouse.Position)) { reset = true; _selected = ResetRow; }
             if (click && BackButton.Contains(mouse.Position)) back = true;
-            if (_testingOpen && mouse.Position != _lastMouse.Position && LogoButton.Contains(mouse.Position)) _selected = LogoRow;
-            if (_testingOpen && click && LogoButton.Contains(mouse.Position)) logo = true;
+            if (_cheats && mouse.Position != _lastMouse.Position && LogoButton.Contains(mouse.Position)) _selected = LogoRow;
+            if (_cheats && click && LogoButton.Contains(mouse.Position)) logo = true;
             _lastMouse = mouse;
             if (_selected != was) Sfx.Play("menu_move", 0.4f, 0f);
 
@@ -288,18 +304,16 @@ namespace Runner_Game.Screens
                 return;
             }
 
-            // Moving off the reset button cancels the are you sure
-            if (_selected != ResetRow) _confirmReset = false;
-            if (reset)
+            // Hold to reset: the press has to stay on Reset (Enter / Space / A, or the mouse button on it), letting go or moving off drains it
+            if (reset) _wipe.Start();
+            bool wipeHeld = _selected == ResetRow && (input.IsConfirmHeld || mouse.LeftButton == ButtonState.Pressed && ResetButton.Contains(mouse.Position));
+            if (_wipe.Holding && !wipeHeld) _message = "Hold to reset";
+            if (_wipe.Update(wipeHeld, (float)gameTime.ElapsedGameTime.TotalSeconds))
             {
+                SaveSystem.ResetPlayerData();
+                _message = "Player data reset";
+                MenuButton.Trigger(ResetButton);
                 Sfx.UiPick();
-                if (_confirmReset)
-                {
-                    SaveSystem.ResetPlayerData();
-                    _message = "Player data reset";
-                    _confirmReset = false;
-                }
-                else _confirmReset = true;
             }
 
             if (back)
@@ -310,9 +324,22 @@ namespace Runner_Game.Screens
             }
         }
 
+        private void OpenCheats() { Sfx.UiPick(); ScreenManager.AddScreen(new SettingsScreen(cheats: true)); }
+
+        // The first cheat asks before it turns achievements off (they stay off till you reset your data)
+        private void Cheat(Action apply)
+        {
+            if (Achievements.Cheated) { apply(); return; }
+            ScreenManager.AddScreen(new PromptScreen("Turn on cheats?", "Achievements stay off until you reset your data", "Turn on", "Cancel",
+                () => { Achievements.Cheated = true; SaveSystem.Save(); apply(); }, () => { }));
+        }
+        // Whether this change switches a cheat on (toggles going on, a list leaving its first choice)
+        private bool TurnsOn(int row, int direction) => _cheats && (IsToggle(row) ? !ToggleOn(row) : (ListIndex(row) + direction + Options(row).Length) % Options(row).Length != 0);
+
         // Steps a setting (volumes go by 10%, the rest by 25%), each one gives a little taste of what it does
         private void Change(int row, int direction)
         {
+            if (!Achievements.Cheated && TurnsOn(row, direction)) { Cheat(() => Change(row, direction)); return; }
             if (row != 1 && row != 2) Sfx.UiMove();  // those two play their own sample
             switch (row)
             {
@@ -332,7 +359,6 @@ namespace Runner_Game.Screens
                 case 12: Settings.Invincible = !Settings.Invincible; break;
                 case 14: Settings.PadUi = !Settings.PadUi; break;
                 case 15: Settings.CaveEnd = !Settings.CaveEnd; break;
-                case TestingRow: _testingOpen = !_testingOpen; _selected = TestingRow; break;  // opens / shuts the folder
                 case 16: Settings.Level = (Settings.Difficulty)(((int)Settings.Level + direction + 4) % 4); break;
                 case 13: { int n = Enum.GetValues<Settings.Obstacle>().Length; Settings.OnlySpawn = (Settings.Obstacle)(((int)Settings.OnlySpawn + direction + n) % n); break; }
             }
@@ -366,8 +392,9 @@ namespace Runner_Game.Screens
             _ => Array.ConvertAll(Enum.GetValues<Settings.Obstacle>(), o => o == Settings.Obstacle.VineSwing ? "Vine swing" : o.ToString()),
         };
         private static int ListIndex(int row) => row switch { 16 => (int)Settings.Level, 9 => Settings.TestStart, _ => (int)Settings.OnlySpawn };
-        private static void SetList(int row, int i)
+        private void SetList(int row, int i)
         {
+            if (_cheats && !Achievements.Cheated && i != 0) { Cheat(() => SetList(row, i)); return; }
             if (row == 16) Settings.Level = (Settings.Difficulty)i;
             else if (row == 9) Settings.TestStart = i;
             else Settings.OnlySpawn = (Settings.Obstacle)i;
@@ -409,9 +436,9 @@ namespace Runner_Game.Screens
         private static string Percent(float value, bool offAtZero) => offAtZero && value == 0 ? "Off" : $"{value * 100:0}%";
 
         // Whole row (for hover) and its < / > buttons
-        private static Rectangle RowRectangle(int row) => row == TestingRow ? new Rectangle(ColumnX + 2 * ColumnGap, 66, ColumnWidth, 30)  // the folder header
-            : new Rectangle(ColumnX + ColumnOf(row) * ColumnGap, RowY + (SpotInColumn(row) - (ColumnOf(row) == 2 ? 1 : 0)) * RowSpacing - 4, ColumnWidth, 28);
-        private static Rectangle ControlRectangle(int row) { var r = RowRectangle(row); return new Rectangle(r.X + 134, r.Y + 5, r.Width - 140, 20); }
+        private Rectangle RowRectangle(int row) => row == TestingRow ? new Rectangle(ColumnX + 2 * ColumnGap, 66, ColumnWidth, 30)  // the Cheats header
+            : new Rectangle(ColumnX + ColumnOf(row) * ColumnGap, RowY + SpotInColumn(row) * RowSpacing - 4, ColumnWidth, 28);
+        private Rectangle ControlRectangle(int row) { var r = RowRectangle(row); return new Rectangle(r.X + 134, r.Y + 5, r.Width - 140, 20); }
         private static Rectangle SliderTrack(Rectangle c) => new Rectangle(c.X + 4, c.Center.Y - 3, c.Width - 54, 6);  // leaves room for "100%"
         private Rectangle OptionRectangle(int i)  // opens under its box, or over it if it would run off the bottom
         {
@@ -437,28 +464,31 @@ namespace Runner_Game.Screens
             foreach (var edge in new[] { new Rectangle(Preview.X - 2, Preview.Y - 2, Preview.Width + 4, 2), new Rectangle(Preview.X - 2, Preview.Bottom, Preview.Width + 4, 2), new Rectangle(Preview.X - 2, Preview.Y, 2, Preview.Height), new Rectangle(Preview.Right, Preview.Y, 2, Preview.Height) })
                 spriteBatch.Draw(_pixel, edge, Color.Cyan * 0.6f * TransitionAlpha);  // same plain outline as the How to Play pictures
             DrawText("Preview", new Vector2(Preview.X + 6, Preview.Y + 4), Color.Gray, 0.3f);
-            DrawText("Settings", new Vector2(427 - ScreenManager.TitleFont.MeasureString("Settings").X * 0.425f, 22), Color.Yellow, 0.85f, ScreenManager.TitleFont);
+            string title = _cheats ? "Cheats" : "Settings";
+            DrawText(title, new Vector2(427 - ScreenManager.TitleFont.MeasureString(title).X * 0.425f, 22), Color.Yellow, 0.85f, ScreenManager.TitleFont);
 
-            // Column headers with a line under each
-            for (int c = 0; c < ColumnNames.Length; c++)
+            // Column headers with a line under each (in Settings the third one is the Cheats button)
+            var heads = _cheats ? CheatNames : ColumnNames;
+            for (int c = 0; c < heads.Length; c++)
             {
-                float x = ColumnX + c * ColumnGap, half = font.MeasureString(ColumnNames[c]).X * 0.25f;
-                bool folder = c == 2, picked = folder && _selected == TestingRow;
+                float x = ColumnX + c * ColumnGap, half = font.MeasureString(heads[c]).X * 0.25f;
+                bool button = !_cheats && c == 2, picked = button && _selected == TestingRow;
                 if (picked) spriteBatch.Draw(_pixel, RowRectangle(TestingRow), new Color(30, 90, 60) * 0.85f * TransitionAlpha);
-                DrawText(ColumnNames[c], new Vector2(x + ColumnWidth / 2f - half, 72), picked ? Color.Yellow : Color.Gold, 0.5f);
+                DrawText(heads[c], new Vector2(x + ColumnWidth / 2f - half, 72), picked ? Color.Yellow : Color.Gold, 0.5f);
                 spriteBatch.Draw(_pixel, new Rectangle((int)x, 96, ColumnWidth, 2), Color.Gold * 0.5f * TransitionAlpha);
-                if (!folder) continue;
-                // Folder arrow next to the name, points right while shut and down once open
+                if (!button) continue;
+                // Arrow next to the name (it opens the Cheats menu), and whether achievements are still on
                 int ax = (int)(x + ColumnWidth / 2f + half + 14), ay = 84;
                 for (int k = 0; k < 6; k++)
-                    spriteBatch.Draw(_pixel, _testingOpen ? new Rectangle(ax - 5 + k, ay - 3 + k, 11 - 2 * k, 1) : new Rectangle(ax - 3 + k, ay - 5 + k, 1, 11 - 2 * k), (picked ? Color.Yellow : Color.Gold) * TransitionAlpha);
-                if (!_testingOpen) DrawText("Click to open", new Vector2(x + ColumnWidth / 2f - font.MeasureString("Click to open").X * 0.15f, 108), Color.Gray, 0.3f);
+                    spriteBatch.Draw(_pixel, new Rectangle(ax - 3 + k, ay - 5 + k, 1, 11 - 2 * k), (picked ? Color.Yellow : Color.Gold) * TransitionAlpha);
+                string under = Achievements.Cheated ? "Achievements off" : "Click to open";
+                DrawText(under, new Vector2(x + ColumnWidth / 2f - font.MeasureString(under).X * 0.15f, 108), Achievements.Cheated ? new Color(255, 110, 100) : Color.Gray, 0.3f);
             }
 
             float dt = (float)gameTime.ElapsedGameTime.TotalSeconds, pulse = 0.5f + 0.5f * MathF.Sin((float)gameTime.TotalGameTime.TotalSeconds * 6);
             for (int i = 0; i < Labels.Length; i++)
             {
-                if (ColumnOf(i) < 0) continue;  // folded away in testing
+                if (ColumnOf(i) < 0) continue;  // lives in the other menu
                 bool selected = i == _selected;
                 var row = RowRectangle(i);
                 if (selected) spriteBatch.Draw(_pixel, row, new Color(30, 90, 60) * 0.85f * TransitionAlpha);
@@ -474,26 +504,36 @@ namespace Runner_Game.Screens
             hint = "Controller: D-pad / stick to move and switch columns, LB / RB to change";
             DrawText(hint, new Vector2(427 - font.MeasureString(hint).X * 0.15f, 440), Color.Gray, 0.3f);
 
-            // Controls button opens the keybinds
-            bool controlsSelected = _selected == ControlsRow;
-            MenuButton.Draw(spriteBatch, _button, ControlsButton, MenuButton.Tint(controlsSelected) * TransitionAlpha);
-            DrawText("Controls", new Vector2(ControlsButton.Center.X - font.MeasureString("Controls").X * 0.25f, ControlsButton.Y + 7), controlsSelected ? Color.Yellow : Color.White, 0.5f);
+            if (_cheats)  // where Controls / Reset sit in Settings: what cheats do to achievements
+            {
+                string note = Achievements.Cheated ? "Cheats used: achievements are off till you reset your data in Settings" : "Turning on a cheat stops achievements till you reset your data";
+                float noteScale = MathF.Min(0.32f, 480 / font.MeasureString(note).X);
+                DrawText(note, new Vector2(555 - font.MeasureString(note).X * noteScale / 2, 352), Achievements.Cheated ? new Color(255, 110, 100) : Color.Orange, noteScale);
+            }
+            else
+            {
+                // Controls button opens the keybinds
+                bool controlsSelected = _selected == ControlsRow;
+                MenuButton.Draw(spriteBatch, _button, ControlsButton, MenuButton.Tint(controlsSelected) * TransitionAlpha);
+                DrawText("Controls", new Vector2(ControlsButton.Center.X - font.MeasureString("Controls").X * 0.25f, ControlsButton.Y + 7), controlsSelected ? Color.Yellow : Color.White, 0.5f);
 
-            // Reset button, turns red and asks again before wiping anything
-            bool resetSelected = _selected == ResetRow;
-            string resetText = _confirmReset ? "Are you sure?" : _message != "" ? _message : "Reset data";
-            MenuButton.Draw(spriteBatch, _button, ResetButton, (_confirmReset ? new Color(255, 110, 110) : MenuButton.Tint(resetSelected)) * TransitionAlpha);  // goes red when it's asking
-            DrawText(resetText, new Vector2(ResetButton.Center.X - font.MeasureString(resetText).X * 0.25f, ResetButton.Y + 7), resetSelected ? Color.Yellow : Color.White, 0.5f);
+                // Reset button, a red shade fills it while it's held
+                bool resetSelected = _selected == ResetRow;
+                string resetText = _wipe.Holding ? "Keep holding" : _message != "" ? _message : "Reset data";
+                MenuButton.Draw(spriteBatch, _button, ResetButton, MenuButton.Tint(resetSelected) * TransitionAlpha);
+                _wipe.Draw(spriteBatch, _pixel, ResetButton, new Color(255, 70, 60), TransitionAlpha);
+                DrawText(resetText, new Vector2(ResetButton.Center.X - font.MeasureString(resetText).X * 0.25f, ResetButton.Y + 7), resetSelected ? Color.Yellow : Color.White, 0.5f);
+            }
 
             // Back button
             bool backSelected = _selected == BackRow;
             MenuButton.Draw(spriteBatch, _button, BackButton, MenuButton.Tint(backSelected) * TransitionAlpha);
             DrawText("Back", new Vector2(BackButton.Center.X - font.MeasureString("Back").X * 0.3f, BackButton.Y + 6), backSelected ? Color.Yellow : Color.White, 0.6f);
 
-            // Play logo button (testing)
+            // Play logo button (cheats)
             bool logoSelected = _selected == LogoRow;
-            if (_testingOpen) MenuButton.Draw(spriteBatch, _button, LogoButton, MenuButton.Tint(logoSelected) * TransitionAlpha);
-            if (_testingOpen) DrawText("Play logo", new Vector2(LogoButton.Center.X - font.MeasureString("Play logo").X * 0.25f, LogoButton.Y + 7), logoSelected ? Color.Yellow : Color.White, 0.5f);
+            if (_cheats) MenuButton.Draw(spriteBatch, _button, LogoButton, MenuButton.Tint(logoSelected) * TransitionAlpha);
+            if (_cheats) DrawText("Play logo", new Vector2(LogoButton.Center.X - font.MeasureString("Play logo").X * 0.25f, LogoButton.Y + 7), logoSelected ? Color.Yellow : Color.White, 0.5f);
 
             if (_open >= 0) DrawOpenList(font);  // on top of everything
             spriteBatch.End();

@@ -15,7 +15,7 @@ public class Game1 : Game
     private ScreenManager _screenManager;
 
     // The whole game is laid out for 854x480, so it draws to an 854x480 image and gets scaled up to fill the window (1080p!)
-    public const string Version = "10.0";  // shown on the title and in crash.txt
+    public const string Version = "10.1";  // shown on the title and in crash.txt
     public const int VirtualWidth = 854;
     public const int VirtualHeight = 480;
     private RenderTarget2D _scene;
@@ -112,6 +112,7 @@ public class Game1 : Game
             ("shop", 2, () => new GameScreen[] { new TitleScreen(), new ShopScreen() }),
             ("gear", 2, () => new GameScreen[] { new TitleScreen(), new GearScreen() }),
             ("settings", 2, () => new GameScreen[] { new TitleScreen(), new SettingsScreen() }),
+            ("cheats", 2, () => new GameScreen[] { new TitleScreen(), new SettingsScreen(), new SettingsScreen(cheats: true) }),
             ("keybinds", 2, () => new GameScreen[] { new TitleScreen(), new SettingsScreen(), new KeybindsScreen() }),
             ("howtoplay", 2, () => new GameScreen[] { new TitleScreen(), new HowToPlayScreen() }),
             ("howtoplay_caves", 2, () => new GameScreen[] { new TitleScreen(), new HowToPlayScreen(5) }),
@@ -124,12 +125,13 @@ public class Game1 : Game
             ("game_over", 3, () => Over(DeathCause.Rock)),
             ("cleared", 3, () => Over(DeathCause.Door)),
             ("cave_end_sweep", 14, () => Cave(0, end: true)),
-            ("hallway", 10, () => new GameScreen[] { new ArenaScreen(0) }),
+            ("hallway", 10, () => { CaveZones.Story = CaveZones.VoidCave; return new GameScreen[] { new ArenaScreen(0) }; }),  // the void's checkpoints, not the last cave step's
             ("boss_bat", 15, () => new GameScreen[] { new ArenaScreen(0, 0, atBoss: true) }),
             ("boss_dragon", 15, () => new GameScreen[] { new ArenaScreen(0, 1, atBoss: true) }),
             ("boss_plant", 15, () => new GameScreen[] { new ArenaScreen(0, 2, atBoss: true) }),
-            ("boss_golem", 15, () => new GameScreen[] { new ArenaScreen(0, CaveZones.VoidCave, atBoss: true) { WalkIn = true } }),  // walks the last stretch so his intro plays
+            ("boss_golem", 15, () => { CaveZones.Story = CaveZones.VoidCave; return new GameScreen[] { new ArenaScreen(0, CaveZones.VoidCave, atBoss: true) { WalkIn = true } }; }),  // walks the last stretch so his intro plays
             ("credits", 6, () => new GameScreen[] { new TitleScreen(), new CreditsScreen() }),
+            ("map_new", 2, () => { CaveZones.Reached = new int[CaveZones.Caves]; CaveZones.Beaten = new bool[CaveZones.Caves]; CaveZones.Story = CaveZones.Checkpoint = 0; return new GameScreen[] { new TitleScreen(), new MapScreen() }; }),  // fresh map: dark bosses, locks
             ("map_open", 2, () => { for (int c = 0; c < CaveZones.Reached.Length; c++) { CaveZones.Reached[c] = c == CaveZones.VoidCave ? 2 : 1; CaveZones.Beaten[c] = c < 3; } return new GameScreen[] { new TitleScreen(), new MapScreen() }; }),  // every boss spot showing, all but the golem beaten (last, so no other step sees it)
         };
         var args = System.Environment.GetCommandLineArgs();

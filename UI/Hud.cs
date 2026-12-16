@@ -292,6 +292,22 @@ namespace Runner_Game
         }
 
         /// <summary>
+        /// Glowing pill under the open tab (the screen slides center to it), with the keys that flip tabs at its ends
+        /// </summary>
+        public static void TabPill(SpriteBatch spriteBatch, SpriteFont font, Vector2 center, float width, string left, string right, float alpha)
+        {
+            var r = new Rectangle((int)(center.X - width / 2), (int)center.Y - 2, (int)width, 4);
+            Glow(spriteBatch, center, new Vector2(width + 24, 18), Color.Cyan * 0.35f * alpha);
+            Pill(spriteBatch, new Rectangle(r.X - 1, r.Y - 1, r.Width + 2, r.Height + 2), Color.Black * 0.6f * alpha);
+            Pill(spriteBatch, r, Color.Lerp(Color.Cyan, Color.White, 0.35f) * alpha);
+            Key(spriteBatch, font, left, new Vector2(r.X - 10, center.Y), alpha, 14);
+            Key(spriteBatch, font, right, new Vector2(r.Right + 10, center.Y), alpha, 14);
+        }
+
+        // Eases a tab pill toward the open tab (snaps there the first frame)
+        public static float Slide(float x, float target, float dt) => x < 0 ? target : MathHelper.Lerp(x, target, MathF.Min(1, dt * 14));
+
+        /// <summary>
         /// Glowing rounded bar: dark outline, dim track, glow behind the fill, shine line, pulsing head at the front while it's not full
         /// </summary>
         // ghost = a pale bar of recent damage draining down behind the fill (0 = none)
