@@ -22,6 +22,8 @@ namespace Runner_Game.Screens
         private SpriteFont _backFont;
         private Song _music;
         private Texture2D _glow;  // torch glow  // Minor Motif
+        private Gem3D _gem3D;  // the info box's level gems, the shop's spinning ones
+        private readonly System.Collections.Generic.List<(Vector2 At, float Size, Color Tint, float Alpha)> _levelGems = new();  // 3D so drawn between batches
         private Texture2D _player;
         private Texture2D[] _icons;
 
@@ -100,6 +102,7 @@ namespace Runner_Game.Screens
             _background = content.Load<Texture2D>("Images/Menu/gear_bg");
             _music = content.Load<Song>("Audio/Music/minor_motif");
             _glow = content.Load<Texture2D>("Images/Particles/particle");
+            _gem3D = new Gem3D(ScreenManager.GraphicsDevice);
             _card = content.Load<Texture2D>("Images/Shop/item_card");
             _portrait = content.Load<Texture2D>("Images/Menu/gear_portrait");
             _heart = content.Load<Texture2D>("Images/Menu/gear_heart");
@@ -385,9 +388,9 @@ namespace Runner_Game.Screens
                 {
                     var at = GemAt(l);
                     var color = Rarity.Colors[Rarity.TierAt(sel, l + 1)];
-                    float gemSize = 11 * (l == Math.Min(level, item.MaxLevel - 1) ? 1f + 0.12f * MathF.Sin((float)gameTime.TotalGameTime.TotalSeconds * 6) : 1f);
-                    spriteBatch.Draw(_pixel, at, null, Color.Black * a, MathHelper.PiOver4, new Vector2(0.5f), gemSize + 4, SpriteEffects.None, 0f);
-                    spriteBatch.Draw(_pixel, at, null, (l < level ? color : l == level ? color * 0.45f : new Color(60, 60, 70)) * a, MathHelper.PiOver4, new Vector2(0.5f), gemSize, SpriteEffects.None, 0f);
+                    float gemSize = 8 * (l == Math.Min(level, item.MaxLevel - 1) ? 1f + 0.12f * MathF.Sin((float)gameTime.TotalGameTime.TotalSeconds * 6) : 1f);
+                    if (l < level) spriteBatch.Draw(_glow, at, null, color * 0.5f * a, 0f, new Vector2(_glow.Width / 2f, _glow.Height / 2f), 22f / _glow.Width, SpriteEffects.None, 0f);  // owned ones glow
+                    _levelGems.Add((at, gemSize, l <= level ? color : new Color(60, 60, 70), (l == level ? 0.55f : 1f) * a));  // like the shop: the next one see-through
                 }
                 DrawText($"Type: {SlotName(item.Slot)}", new Vector2(InfoBox.X, InfoBox.Y + 26), Color.Gray, 0.32f);
                 const float InfoScale = 0.32f;
@@ -397,6 +400,13 @@ namespace Runner_Game.Screens
                 foreach (var l in Hud.Wrap(font, next, InfoScale, InfoBox.Width)) { DrawText(l, new Vector2(InfoBox.X, infoY + 4), Color.LightGray, InfoScale); infoY += lineH; }
             }
             else DrawText("Drag gear onto a slot, or pick it up with Enter", new Vector2(InfoBox.X, InfoBox.Y + 30), Color.Gray, Fit("Drag gear onto a slot, or pick it up with Enter", 0.35f, InfoBox.Width));
+            if (_levelGems.Count > 0)  // the 3D gems go in between batches, so tooltips and a dragged item still draw over them
+            {
+                spriteBatch.End();
+                foreach (var g in _levelGems) _gem3D.Draw(g.At, g.Size, (float)gameTime.TotalGameTime.TotalSeconds * 2f, g.Tint, g.Alpha);
+                _levelGems.Clear();
+                spriteBatch.Begin(samplerState: SamplerState.PointClamp);
+            }
 
             // Rock Back button like the other menus
             bool backHot = _area == 2 || BackButton.Contains(VirtualMouse.GetState().Position);

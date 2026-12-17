@@ -43,6 +43,7 @@ namespace Runner_Game.Screens
         public bool WalkIn;              // smoke test: walks you on into the arena (nobody's pressing keys)
         private bool Flat => _cave < CaveZones.VoidCave;
         private const float BossStop = HallLength - 900;  // golem checkpoint, the open stretch right before the arena pulls you in
+        private const float HallSongSkip = 27f;  // seconds a run takes to reach that checkpoint: 7740px at 320px/s is 24s flat out, plus waiting in dips for boulders
         private bool _stopReached;
         private Color BossColor => _boss is ShapeBoss shape ? shape.Color : Golem.Vein;
         private SoundEffect _laserSound, _thudSound;
@@ -136,7 +137,7 @@ namespace Runner_Game.Screens
             // Boss song from the hallway on (loaded on the game's content so unloading the arena can't pull it out from under the player)
             // cave bosses get their own song, the golem keeps the old one
             string song = _cave switch { 0 => "tunnel_boss", 1 => "cavern_boss_rush", 2 => "bloom_of_doom", _ => "final_pixel_clash" };
-            Music.Play(ScreenManager.Game.Content.Load<Song>("Audio/Music/" + song), 1.5f);
+            Music.Play(ScreenManager.Game.Content.Load<Song>("Audio/Music/" + song), 1.5f, _atBoss ? HallSongSkip : 0f);  // starting at the golem, his song picks up where a hallway run would have it
             // the golem's lair in the void's purple (the cave bosses swap in their own cave's art below). On the game's content so the recolor cache keeps them
             var lair = ScreenManager.Game.Content;
             if (!Flat)  // golem only, the cave bosses swap in their own cave's art below (recoloring these for nothing was most of the first boss load)

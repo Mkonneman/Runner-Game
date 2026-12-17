@@ -16,7 +16,7 @@ public class Game1 : Game
     private ScreenManager _screenManager;
 
     // The whole game is laid out for 854x480, so it draws to an 854x480 image and gets scaled up to fill the window (1080p!)
-    public const string Version = "10.2";  // shown on the title and in crash.txt
+    public const string Version = "10.3";  // shown on the title and in crash.txt
     public const int VirtualWidth = 854;
     public const int VirtualHeight = 480;
     private RenderTarget2D _scene;
