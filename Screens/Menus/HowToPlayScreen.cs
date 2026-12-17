@@ -37,7 +37,7 @@ namespace Runner_Game.Screens
             ("Weak Spots", "Hit them when the arrows show", new[] { "Hits only really count when", "the [blue arrows] are on them", "", "Dodge until they [tire out],", "then {Smash} away" }),
             ("Second Phase", "Two health bars", new[] { "Empty the first bar and", "it [roars], healing to full", "", "Then it gets [faster]", "and throws [new attacks]", "at you" }),
             ("Stone Golem", "The boss of the Void", new[] { "{Smash} him, but don't", "run into him", "", "Break his [fists] and the", "[walls] he summons, jump", "his [eye laser]", "", "Curled up or glowing [blue]", "means hits bounce off" }),
-            ("The Shop", "Spend your gems", new[] { "Every [10 points] = [1 gem]", "", "Buy and upgrade weapons,", "abilities, augments, health", "", "Upgrades climb the rarity", "colors, [red] is legendary" }),
+            ("The Shop", "Spend your gems", new[] { "Every [10 points] = [1 gem]", "", "Upgrade weapons, abilities,", "pets, augments and health", "", "Upgrades climb the rarity", "colors, [red] is legendary" }),
             ("Gear & Skins", "Dress for the run", new[] { "Equip a weapon, ability,", "armor and skin in [Gear]", "", "Drag an item onto a slot", "to wear it", "", "Every skin has its", "own sparkles" }),
         };
         private static readonly (string Name, int Count)[] Groups = { ("Basics", 5), ("Caves", 4), ("Bosses", 4), ("Shop & Gear", 2) };  // the slides above in order

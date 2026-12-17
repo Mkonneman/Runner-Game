@@ -136,8 +136,8 @@ namespace Runner_Game.Screens
             "No weapon equipped. Bold. Very bold.",
             "You brought a runner to a rock fight.",
             "Weapon slot: empty. Like your health bar.",
-            "The shop sells weapons, just saying.",
-            "Swing by the shop. Then swing something.",
+            "Gear's full of weapons, just saying.",
+            "Swing by Gear. Then swing something.",
             "Fists are a weapon. Not a good one.",
         };
 

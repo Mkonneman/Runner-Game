@@ -63,8 +63,8 @@ namespace Runner_Game.Screens
         private int _col;
         private MouseState _lastMouse;
 
-        // Buying is a 0.6s hold so you can't spend by accident, _holding is what's being bought
-        private readonly HoldConfirm _hold = new(0.6f);
+        // Buying is a 0.3s hold so you can't spend by accident, _holding is what's being bought
+        private readonly HoldConfirm _hold = new(0.3f);
         private Item _holding;
         private float _pillX = -1;  // the pill under the open tab, slides over when it flips
 
@@ -72,6 +72,24 @@ namespace Runner_Game.Screens
         private string _message = "";
         private string _cheat = "";
         private float _messageTime;
+
+        // The shopkeeper talks in a bubble over her head: the line types out, hangs a few seconds, then fades
+        private static readonly string[] Welcome = { "Welcome back, digger!", "Gems burning a hole in your pocket?", "Fresh stock, straight from the caves!", "Ah, my favorite customer!" };
+        private static readonly string[] Thanks = { "Thanks for your purchase!", "Pleasure doing business!", "Use it well down there!", "Good pick, that one's sturdy!" };
+        private static readonly string[] Poor = { "Come back with more gems!", "No gems, no goods!", "A bit out of your price range..." };
+        private static readonly string[] Maxed = { "Can't make that any better!", "That's as good as it gets!" };
+        private static readonly string[] Bye = { "Come back soon!", "Stay safe down there!", "Watch for falling rocks!" };
+        private const float TypeSpeed = 40f, SayHold = 3f, SayFade = 0.3f;  // letters a second, seconds it stays once typed, seconds to fade
+        private string _say = "";
+        private float _sayT;  // seconds since she started the line
+
+        private void Say(string[] lines, bool typed = false)
+        {
+            string line;
+            do line = lines[RandomHelper.Next(0, lines.Length - 1)]; while (line == _say && lines.Length > 1);  // never the same line twice in a row
+            _say = line;
+            _sayT = typed ? line.Length / TypeSpeed : 0;
+        }
 
         public ShopScreen()
         {
@@ -109,6 +127,7 @@ namespace Runner_Game.Screens
 
             // So the click that opened the shop doesn't also buy something
             _lastMouse = VirtualMouse.GetState();
+            Say(Welcome);
         }
 
         public override void Update(GameTime gameTime, bool otherScreenHasFocus, bool coveredByOtherScreen)
@@ -116,6 +135,7 @@ namespace Runner_Game.Screens
             base.Update(gameTime, otherScreenHasFocus, coveredByOtherScreen);
             float dt = (float)gameTime.ElapsedGameTime.TotalSeconds;
             _messageTime -= dt;
+            _sayT += dt;
 
             // When leaving the shop music fades with the screen, otherwise fade the old song out and ours in
             if (!IsExiting) Music.Play(_shopMusic, 3.5f);  // the groove eases in slow
@@ -209,8 +229,7 @@ namespace Runner_Game.Screens
             // Esc always leaves
             if (input.IsNewKeyPress(Keys.Escape) || input.IsNewButtonPress(Buttons.Back))
             {
-                Sfx.UiBack();
-                ExitScreen();
+                Leave();
                 return;
             }
 
@@ -227,8 +246,17 @@ namespace Runner_Game.Screens
 
             if (_row < 0) { _row = 0; _col = 0; }
             else if (_row == ButtonRow && _col == 0) Choose(Health);
-            else if (_row == ButtonRow) { Sfx.UiBack(); ExitScreen(); }
+            else if (_row == ButtonRow) Leave();
             else if (SelectedIndex >= 0 && SelectedIndex < TabItems.Length) Choose(TabItems[SelectedIndex]);
+        }
+
+        // She says bye already typed out, and the shop fades a bit slower so you can read it
+        private void Leave()
+        {
+            Sfx.UiBack();
+            Say(Bye, typed: true);
+            TransitionOffTime = TimeSpan.FromSeconds(0.6);
+            ExitScreen();
         }
 
         // Anything that spends gems starts the hold, the rest (wearing a skin, maxed, can't afford) answers right away
@@ -250,7 +278,7 @@ namespace Runner_Game.Screens
                 _message = $"Wearing the {item.Name}";
                 Sfx.UiPick();
             }
-            else if (Shop.IsMaxed(item.Id)) { _message = owned && item.MaxLevel == 1 ? $"You already have the {item.Name}" : "That's maxed out"; Sfx.UiBack(); }
+            else if (Shop.IsMaxed(item.Id)) { _message = owned && item.MaxLevel == 1 ? $"You already have the {item.Name}" : "That's maxed out"; Sfx.UiBack(); Say(Maxed); }
             else if (Shop.Buy(item.Id))
             {
                 _message = owned ? $"{item.Name} is now level {Shop.Level(item.Id)}!" : $"Got the {item.Name}!";
@@ -258,8 +286,9 @@ namespace Runner_Game.Screens
                     ScreenManager.AddScreen(new PromptScreen($"Got the {item.Name}!", "Equip it now?", "Equip", "Not now", () => Shop.Equip(item.Id), () => { },
                         thirdLabel: "Don't show again", third: () => { Settings.EquipPrompt = false; SaveSystem.Save(); }));
                 _buySound.PlaySfx(0.8f, 0f, 0f);  // cha ching
+                Say(Thanks);
             }
-            else { _message = "Not enough gems"; Sfx.UiBack(); }
+            else { _message = "Not enough gems"; Sfx.UiBack(); Say(Poor); }
             _messageTime = 2.5f;
         }
 
@@ -461,6 +490,31 @@ namespace Runner_Game.Screens
             spriteBatch.End();
             foreach (var g in _levelGems) _gem3D.Draw(g.At, g.Size, _time * 2f, g.Tint, g.Alpha);
             _levelGems.Clear();
+            DrawBubble(spriteBatch);
+        }
+
+        // Her speech bubble over her hood, sized to the whole line so it doesn't grow as the letters type in
+        private void DrawBubble(SpriteBatch spriteBatch)
+        {
+            float alpha = MathHelper.Clamp((_say.Length / TypeSpeed + SayHold + SayFade - _sayT) / SayFade, 0, 1) * MathHelper.Clamp(_sayT / 0.1f, 0, 1) * TransitionAlpha;
+            if (alpha <= 0 || _say.Length == 0) return;
+            var font = ScreenManager.MenuFont;
+            var size = font.MeasureString(_say);
+            float scale = MathF.Min(0.4f, 240 / size.X);
+            int w = (int)(size.X * scale) + 28, h = (int)(size.Y * scale) + 18;
+            var box = new Rectangle(Math.Max(12, 160 - w / 2), 136 - h, w, h);
+            spriteBatch.Begin(samplerState: SamplerState.PointClamp);
+            Hud.Frame(spriteBatch, box, 10, Color.White * alpha);
+            for (int i = 0; i < 8; i++)  // little tail down to her hood, teal edge round a dark middle like the frame
+            {
+                spriteBatch.Draw(_pixel, new Rectangle(150 - (8 - i), box.Bottom - 4 + i, 2 * (8 - i), 1), new Color(19, 79, 111) * alpha);
+                if (i < 6) spriteBatch.Draw(_pixel, new Rectangle(150 - (6 - i), box.Bottom - 4 + i, 2 * (6 - i), 1), new Color(7, 11, 36) * alpha);
+            }
+            string shown = _say[..Math.Min(_say.Length, (int)(_sayT * TypeSpeed))];
+            var at = new Vector2(box.X + 14, box.Center.Y - size.Y * scale / 2);
+            spriteBatch.DrawString(font, shown, at + new Vector2(1, 2), Color.Black * alpha, 0f, Vector2.Zero, scale, SpriteEffects.None, 0f);
+            spriteBatch.DrawString(font, shown, at, new Color(235, 245, 255) * alpha, 0f, Vector2.Zero, scale, SpriteEffects.None, 0f);
+            spriteBatch.End();
         }
 
         // Upgrade card: crystal frame, the item's icon and name, a row of gems (one per level, lit up to where you are),

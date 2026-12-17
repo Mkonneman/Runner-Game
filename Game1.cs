@@ -1,6 +1,7 @@
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
+using Microsoft.Xna.Framework.Media;
 using Runner_Game.Screens;
 using Runner_Game.StateManagement;
 
@@ -15,7 +16,7 @@ public class Game1 : Game
     private ScreenManager _screenManager;
 
     // The whole game is laid out for 854x480, so it draws to an 854x480 image and gets scaled up to fill the window (1080p!)
-    public const string Version = "10.1";  // shown on the title and in crash.txt
+    public const string Version = "10.2";  // shown on the title and in crash.txt
     public const int VirtualWidth = 854;
     public const int VirtualHeight = 480;
     private RenderTarget2D _scene;
@@ -75,6 +76,10 @@ public class Game1 : Game
 
     protected override void Initialize()
     {
+        // Every song grabs its sound channel now, before any sound plays: MonoGame gives a song loaded later whatever channel a sound just freed, pitch and all, so the bat's song came in slowed
+        foreach (var song in new[] { "title_screen", "level_0", "court_death", "cave_level_loop", "dripping_dangers", "plunder", "tunnel_boss", "cavern_boss_rush", "bloom_of_doom", "final_pixel_clash", "level_cleared", "dust_groove", "minor_motif" })
+            Content.Load<Song>("Audio/Music/" + song);
+
         // The game starts on the title screen
         _screenManager.AddScreen(new TitleScreen());
         _screenManager.AddScreen(new SplashScreen());  // Dbread Studios logo plays over it first

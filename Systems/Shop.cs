@@ -35,7 +35,7 @@ namespace Runner_Game
         public string Name;
         public Slot Slot;
         public string Icon;           // texture path
-        public int Price;             // gems to buy it (0 = you start with it)
+        public int Price;             // gems to buy it (0 = worn from the start). Weapons, abilities and pets start owned anyway, theirs just sets the rarity
         public int UpgradePrice;      // each level costs this times the level you're on
         public float[] Values;        // the stat at level 1, 2, 3... (one value = can't be upgraded)
         public Func<float, string> Show;
@@ -43,7 +43,7 @@ namespace Runner_Game
         public ItemId? BaseSkin;      // recolored skins: the skin they came from (its flair, and they sit next to it in the shop)
         public Color[] Fx;            // recolored skins: colors their flair particles use instead
         public int MaxLevel => Values.Length;
-        public bool StartsOwned => Price == 0;
+        public bool StartsOwned => Price == 0 || InShop && Slot is Slot.Weapon or Slot.Ability or Slot.Pet;  // the shop only sells their upgrades
     }
 
     /// <summary>
@@ -285,7 +285,7 @@ namespace Runner_Game
             for (int i = 0; i < Items.Length; i++)
                 System.Diagnostics.Debug.Assert((int)Items[i].Id == i, $"Shop item {Items[i].Name} is out of order");
             System.Diagnostics.Debug.Assert(Items.Length == Enum.GetValues<ItemId>().Length, "every ItemId needs a shop entry");
-            System.Diagnostics.Debug.Assert(Items.Where(i => i.StartsOwned).Select(i => i.Slot).Distinct().Count() == 4, "one starter item per slot");
+            System.Diagnostics.Debug.Assert(Items.Where(i => i.Price == 0).Select(i => i.Slot).Distinct().Count() == 4, "one starter item per slot");
         }
     }
 }
